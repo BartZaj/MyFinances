@@ -64,13 +64,39 @@ class ExpandableCategoriesActivity : ComponentActivity() {
     }
 }
 
+private data class CategoryGroup(
+    val category: ExpenseCategory,
+    val sortedExpenses: List<Expense>,
+    val totalFormatted: String
+)
+
+private fun prepareCategoryGroups(groupedExpenses: Map<ExpenseCategory, List<Expense>>): List<CategoryGroup> {
+    val order = listOf("FOOD", "TRANSPORT", "ENTERTAINMENT", "BILLS", "CLOTHING", "HEALTH", "OTHER")
+    val sortedKeys = groupedExpenses.keys.sortedBy { category ->
+        val index = order.indexOf(category.name)
+        if (index == -1) Int.MAX_VALUE else index
+    }
+
+    return sortedKeys.map { category ->
+        val sortedExpenses = groupedExpenses[category]
+            ?.sortedWith(compareByDescending<Expense> { it.date }.thenByDescending { it.id })
+            ?: emptyList()
+        val total = sortedExpenses.sumOf { it.amount.toDouble() }.toFloat()
+
+        CategoryGroup(
+            category = category,
+            sortedExpenses = sortedExpenses,
+            totalFormatted = String.format("%.2f zł", total)
+        )
+    }
+}
+
 @Composable
 fun ExpandableCategoriesScreen(selectedMonthStr: String?) {
-    var groupedExpenses by remember {mutableStateOf<Map<ExpenseCategory, List<Expense>>>(emptyMap()) }
+    var categoryGroups by remember { mutableStateOf<List<CategoryGroup>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var expandedCategoryNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
-    // Konwersja odebranego Stringa (np. "2026-11") na obiekt YearMonth
     val targetMonth = remember(selectedMonthStr) {
         selectedMonthStr?.let { YearMonth.parse(it) }
     }
@@ -94,13 +120,13 @@ fun ExpandableCategoriesScreen(selectedMonthStr: String?) {
                     val catStr = child.child("category").getValue(String::class.java) ?: ExpenseCategory.OTHER.name
 
                     val expenseDate = LocalDate.parse(dateStr)
-                    // 3. Filtrowanie danych z uwzględnieniem wybranego miesiąca
                     if (targetMonth == null || YearMonth.from(expenseDate) == targetMonth) {
                         fetchedExpenses.add(Expense(id, name, amount, expenseDate, ExpenseCategory.valueOf(catStr)))
                     }
                 }
 
-                groupedExpenses = fetchedExpenses.groupBy { it.category }
+                // Sortowanie kategorii, wydatków i liczenie sum odbywa się raz przy zmianie danych
+                categoryGroups = prepareCategoryGroups(fetchedExpenses.groupBy { it.category })
                 isLoading = false
             }
 
@@ -117,39 +143,27 @@ fun ExpandableCategoriesScreen(selectedMonthStr: String?) {
             CircularProgressIndicator()
         }
     } else {
-        val sortedCategories = remember(groupedExpenses) {
-            val order = listOf("FOOD", "TRANSPORT", "ENTERTAINMENT", "BILLS", "CLOTHING", "HEALTH", "OTHER")
-            groupedExpenses.keys.sortedBy { category ->
-                val index = order.indexOf(category.name)
-                if (index == -1) Int.MAX_VALUE else index
-            }
-        }
-
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(
-                items = sortedCategories,
-                key = { category -> category.name }
-            ) { category ->
-                // Sortowanie wydatków po dacie malejąco (od najnowszego do najstarszego)
-                val expenses = groupedExpenses[category]?.sortedWith(
-                    compareByDescending<Expense> { it.date }
-                        .thenByDescending { it.id }
-                ) ?: emptyList()
-                val isExpanded = expandedCategoryNames.contains(category.name)
+                items = categoryGroups,
+                key = { group -> group.category.name }
+            ) { group ->
+                val isExpanded = expandedCategoryNames.contains(group.category.name)
 
                 ExpandableCategoryCard(
-                    category = category,
-                    expenses = expenses,
+                    category = group.category,
+                    expenses = group.sortedExpenses,
+                    totalFormatted = group.totalFormatted,
                     isExpanded = isExpanded,
                     onExpandChange = { expanded ->
                         expandedCategoryNames = if (expanded) {
-                            expandedCategoryNames + category.name
+                            expandedCategoryNames + group.category.name
                         } else {
-                            expandedCategoryNames - category.name
+                            expandedCategoryNames - group.category.name
                         }
                     }
                 )
@@ -162,15 +176,11 @@ fun ExpandableCategoriesScreen(selectedMonthStr: String?) {
 fun ExpandableCategoryCard(
     category: ExpenseCategory,
     expenses: List<Expense>,
+    totalFormatted: String,
     isExpanded: Boolean,
     onExpandChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
-
-    val totalSum = remember(expenses) {
-        expenses.sumOf { it.amount.toDouble() }.toFloat()
-    }
-
     val interactionSource = remember { MutableInteractionSource() }
 
     val baseColor = Color(category.color.toArgb())
@@ -202,13 +212,12 @@ fun ExpandableCategoryCard(
                     "FOOD" -> Icons.Default.ShoppingCart
                     "TRANSPORT" -> Icons.Default.DirectionsCar
                     "ENTERTAINMENT" -> Icons.Default.MusicNote
-                    "CLOTHING" -> Icons.Default.Checkroom // <--- NOWA
+                    "CLOTHING" -> Icons.Default.Checkroom
                     "HEALTH" -> Icons.Default.MedicalServices
                     "BILLS" -> Icons.Default.ReceiptLong
                     else -> Icons.Default.List
                 }
 
-                // Kolorowe kółko z białą ikoną
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -233,7 +242,7 @@ fun ExpandableCategoryCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = String.format("%.2f zł", totalSum),
+                    text = totalFormatted,
                     fontWeight = FontWeight.Bold,
                     color = baseColor
                 )
@@ -270,7 +279,6 @@ fun ExpandableCategoryCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Kolorowa kropka przy nazwie wydatku
                             Box(
                                 modifier = Modifier
                                     .size(8.dp)
@@ -279,7 +287,6 @@ fun ExpandableCategoryCard(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
 
-                            // ZMIANA TUTAJ: Kolumna dla nazwy i daty (odpowiednik XML textCol z LinearLayout vertical)
                             Column {
                                 Text(
                                     text = expense.name,

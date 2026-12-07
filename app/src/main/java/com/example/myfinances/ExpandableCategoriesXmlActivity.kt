@@ -10,6 +10,7 @@ import android.transition.Fade
 import android.transition.TransitionManager
 import android.transition.TransitionSet
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -94,25 +95,43 @@ class ExpandableCategoriesXmlActivity : AppCompatActivity() {
     }
 }
 
-class CategoryExpandableAdapter(private var groupedExpenses: Map<ExpenseCategory, List<Expense>>) :
+class CategoryExpandableAdapter(groupedExpenses: Map<ExpenseCategory, List<Expense>>) :
     RecyclerView.Adapter<CategoryExpandableAdapter.ViewHolder>() {
 
-    private val categoryOrder = listOf("FOOD", "TRANSPORT", "ENTERTAINMENT", "BILLS", "CLOTHING", "HEALTH", "OTHER")
+    private data class CategoryGroup(
+        val category: ExpenseCategory,
+        val sortedExpenses: List<Expense>,
+        val totalFormatted: String
+    )
 
-    private fun sortCategories(keys: Set<ExpenseCategory>): List<ExpenseCategory> {
-        return keys.sortedBy { category ->
+    private val categoryOrder = listOf("FOOD", "TRANSPORT", "ENTERTAINMENT", "BILLS", "CLOTHING", "HEALTH", "OTHER")
+    private var categoryGroups: List<CategoryGroup> = prepareGroups(groupedExpenses)
+    private val expandedCategories = mutableSetOf<ExpenseCategory>()
+
+    private fun prepareGroups(groupedExpenses: Map<ExpenseCategory, List<Expense>>): List<CategoryGroup> {
+        val sortedKeys = groupedExpenses.keys.sortedBy { category ->
             val index = categoryOrder.indexOf(category.name)
             if (index == -1) Int.MAX_VALUE else index
         }
+
+        return sortedKeys.map { category ->
+            val sortedExpenses = groupedExpenses[category]
+                ?.sortedWith(compareByDescending<Expense> { it.date }.thenByDescending { it.id })
+                ?: emptyList()
+            val total = sortedExpenses.sumOf { it.amount.toDouble() }.toFloat()
+
+            CategoryGroup(
+                category = category,
+                sortedExpenses = sortedExpenses,
+                totalFormatted = String.format("%.2f zł", total)
+            )
+        }
     }
 
-    private var categories = sortCategories(groupedExpenses.keys)
-    private val expandedCategories = mutableSetOf<ExpenseCategory>()
-
     fun updateData(newGroupedExpenses: Map<ExpenseCategory, List<Expense>>) {
-        this.groupedExpenses = newGroupedExpenses
-        this.categories = sortCategories(newGroupedExpenses.keys)
-        expandedCategories.retainAll(categories.toSet())
+        categoryGroups = prepareGroups(newGroupedExpenses)
+        val activeCategories = categoryGroups.map { it.category }.toSet()
+        expandedCategories.retainAll(activeCategories)
         notifyDataSetChanged()
     }
 
@@ -125,10 +144,25 @@ class CategoryExpandableAdapter(private var groupedExpenses: Map<ExpenseCategory
         val tvCategoryTotal: TextView = view.findViewById(R.id.tvCategoryTotal)
         val ivArrow: ImageView = view.findViewById(R.id.ivArrow)
         val expandableContent: LinearLayout = view.findViewById(R.id.expandableContent)
+
+        val cardShape = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 64f
+        }
+        val circleShape = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+        }
+
+        init {
+            cardLayout.background = cardShape
+            iconCircleBackground.background = circleShape
+            iconIndicator.setColorFilter(Color.WHITE)
+        }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_expandable_category, parent, false)
+        val view = LayoutInflater.from(parent.context)
+            .inflate(R.layout.item_expandable_category, parent, false)
         return ViewHolder(view)
     }
 
@@ -140,85 +174,113 @@ class CategoryExpandableAdapter(private var groupedExpenses: Map<ExpenseCategory
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val category = categories[position]
-        val expenses = groupedExpenses[category]?.sortedWith(
-            compareByDescending<Expense> { it.date }
-                .thenByDescending { it.id }
-        ) ?: emptyList()
-        val total = expenses.sumOf { it.amount.toDouble() }.toFloat()
-
-        holder.tvCategoryName.text = category.displayName
-        holder.tvCategoryTotal.text = String.format("%.2f zł", total)
+        val group = categoryGroups[position]
+        val category = group.category
 
         val baseColor = category.color.toArgb()
-        val composeLikeBackgroundColor = ColorUtils.setAlphaComponent(baseColor, (255 * 0.18).toInt())
+        val backgroundColor = ColorUtils.setAlphaComponent(baseColor, (255 * 0.18).toInt())
 
-        // Główny kontener – zaokrąglone tło z przezroczystością (0.18 alpha)
-        val cardShape = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 64f // Mocne zaokrąglenie, by imitowało 24.dp
-            setColor(composeLikeBackgroundColor)
-        }
-        holder.cardLayout.background = cardShape
+        holder.tvCategoryName.text = category.displayName
+        holder.tvCategoryTotal.text = group.totalFormatted
 
-        // Kółko z ikoną (pełen kolor)
-        val circleShape = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(baseColor)
-        }
-        holder.iconCircleBackground.background = circleShape
-
-        // Teksty i strzałka również w pełnym kolorze
+        holder.cardShape.setColor(backgroundColor)
+        holder.circleShape.setColor(baseColor)
         holder.tvCategoryName.setTextColor(baseColor)
         holder.tvCategoryTotal.setTextColor(baseColor)
         holder.ivArrow.setColorFilter(baseColor)
+        holder.iconIndicator.setImageResource(getIconRes(category))
 
-        // Linia separatora o nieco ciemniejszej alfie koloru bazowego
-
-        val iconRes = when (category.name) {
-            "FOOD" -> R.drawable.baseline_shopping_cart_24
-            "TRANSPORT" -> R.drawable.baseline_directions_car_24
-            "ENTERTAINMENT" -> R.drawable.baseline_music_note_24
-            "BILLS" -> R.drawable.baseline_receipt_long_24
-            "CLOTHING" -> R.drawable.baseline_checkroom_24
-            "HEALTH" -> R.drawable.baseline_medical_services_24
-            else -> R.drawable.baseline_format_list_bulleted_24
-        }
-        holder.iconIndicator.setImageResource(iconRes)
-        // Ikona jest biała (w kółku)
-        holder.iconIndicator.setColorFilter(Color.WHITE)
-
+        val isExpanded = expandedCategories.contains(category)
         holder.expandableContent.removeAllViews()
 
+        if (isExpanded) {
+            populateExpenses(holder.expandableContent, group.sortedExpenses, baseColor)
+            holder.expandableContent.visibility = View.VISIBLE
+            holder.ivArrow.rotation = 180f
+        } else {
+            holder.expandableContent.visibility = View.GONE
+            holder.ivArrow.rotation = 0f
+        }
+
+        holder.headerLayout.setOnClickListener {
+            val currentlyExpanded = expandedCategories.contains(category)
+
+            if (!currentlyExpanded) {
+                holder.expandableContent.removeAllViews()
+                populateExpenses(holder.expandableContent, group.sortedExpenses, baseColor)
+            }
+
+            val parent = holder.itemView.parent as? ViewGroup
+            if (parent != null) {
+                val customTransition = TransitionSet().apply {
+                    ordering = TransitionSet.ORDERING_TOGETHER
+                    duration = 250
+                    addTransition(ChangeBounds())
+
+                    addTransition(Fade(Fade.IN).apply {
+                        startDelay = 100
+                        duration = 150
+                        excludeTarget(holder.expandableContent, true)
+                    })
+
+                    addTransition(Fade().apply {
+                        addTarget(holder.expandableContent)
+                        for (i in 0 until holder.expandableContent.childCount) {
+                            addTarget(holder.expandableContent.getChildAt(i))
+                        }
+                    })
+                }
+                TransitionManager.beginDelayedTransition(parent, customTransition)
+            }
+
+            if (currentlyExpanded) {
+                expandedCategories.remove(category)
+                holder.expandableContent.removeAllViews()
+                holder.expandableContent.visibility = View.GONE
+                holder.ivArrow.animate().rotation(0f).setDuration(250).start()
+            } else {
+                expandedCategories.add(category)
+                holder.expandableContent.visibility = View.VISIBLE
+                holder.ivArrow.animate().rotation(180f).setDuration(250).start()
+            }
+        }
+    }
+
+    private fun populateExpenses(
+        container: LinearLayout,
+        expenses: List<Expense>,
+        baseColor: Int
+    ) {
+        val context = container.context
+        val outValue = TypedValue()
+        context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
+        val rippleResId = outValue.resourceId
+
         for (expense in expenses) {
-            val row = LinearLayout(holder.itemView.context).apply {
+            val row = LinearLayout(context).apply {
                 id = View.generateViewId()
                 orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
                     setMargins(0, 20, 0, 20)
                 }
-
-                val outValue = TypedValue()
-                context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
-                setBackgroundResource(outValue.resourceId)
+                setBackgroundResource(rippleResId)
                 isClickable = true
                 isFocusable = true
             }
 
-            // Zawijacz na kolorową kropeczkę obok nazwy wydatku
-            val leftLayout = LinearLayout(holder.itemView.context).apply {
+            val leftLayout = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
 
-            val expenseDot = View(holder.itemView.context).apply {
+            val expenseDot = View(context).apply {
                 layoutParams = LinearLayout.LayoutParams(24, 24).apply {
-                    setMargins(0, 0, 32, 0) // Odstęp w prawo
+                    setMargins(0, 0, 32, 0)
                 }
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -226,19 +288,21 @@ class CategoryExpandableAdapter(private var groupedExpenses: Map<ExpenseCategory
                 }
             }
 
-            // Kolumna dla nazwy i daty
-            val textCol = LinearLayout(holder.itemView.context).apply {
+            val textCol = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
             }
 
-            val tvName = TextView(holder.itemView.context).apply {
+            val tvName = TextView(context).apply {
                 text = expense.name
                 setTextColor(Color.DKGRAY)
                 textSize = 16f
             }
 
-            val tvDate = TextView(holder.itemView.context).apply {
+            val tvDate = TextView(context).apply {
                 text = expense.date.toString()
                 setTextColor(Color.GRAY)
                 textSize = 12f
@@ -250,7 +314,7 @@ class CategoryExpandableAdapter(private var groupedExpenses: Map<ExpenseCategory
             leftLayout.addView(expenseDot)
             leftLayout.addView(textCol)
 
-            val tvAmount = TextView(holder.itemView.context).apply {
+            val tvAmount = TextView(context).apply {
                 text = String.format("- %.2f zł", expense.amount)
                 setTextColor(baseColor)
                 textSize = 16f
@@ -260,62 +324,25 @@ class CategoryExpandableAdapter(private var groupedExpenses: Map<ExpenseCategory
             row.addView(tvAmount)
 
             row.setOnClickListener {
-                val context = holder.itemView.context
                 val intent = Intent(context, ExpenseDetailXMLActivity::class.java).apply {
                     putExtra("EXTRA_ID", expense.id)
                 }
                 context.startActivity(intent)
             }
 
-            holder.expandableContent.addView(row)
-        }
-
-        val isExpanded = expandedCategories.contains(category)
-
-        holder.expandableContent.visibility = if (isExpanded) View.VISIBLE else View.GONE
-        holder.ivArrow.rotation = if (isExpanded) 180f else 0f
-
-        holder.headerLayout.setOnClickListener {
-            val currentlyExpanded = expandedCategories.contains(category)
-            val parent = holder.itemView.parent as? ViewGroup
-
-            if (parent != null) {
-                val customTransition = TransitionSet().apply {
-                    ordering = TransitionSet.ORDERING_TOGETHER
-                    duration = 250
-
-                    addTransition(ChangeBounds())
-
-                    val incomingCardsFade = Fade(Fade.IN).apply {
-                        startDelay = 100
-                        duration = 150
-                        excludeTarget(holder.expandableContent, true)
-                    }
-                    addTransition(incomingCardsFade)
-
-                    val fade = Fade().apply {
-                        addTarget(holder.expandableContent)
-                        for (i in 0 until holder.expandableContent.childCount) {
-                            addTarget(holder.expandableContent.getChildAt(i))
-                        }
-                    }
-                    addTransition(fade)
-                }
-
-                TransitionManager.beginDelayedTransition(parent, customTransition)
-            }
-
-            if (currentlyExpanded) {
-                expandedCategories.remove(category)
-                holder.expandableContent.visibility = View.GONE
-                holder.ivArrow.animate().rotation(0f).setDuration(250).start()
-            } else {
-                expandedCategories.add(category)
-                holder.expandableContent.visibility = View.VISIBLE
-                holder.ivArrow.animate().rotation(180f).setDuration(250).start()
-            }
+            container.addView(row)
         }
     }
 
-    override fun getItemCount() = categories.size
+    private fun getIconRes(category: ExpenseCategory): Int = when (category.name) {
+        "FOOD" -> R.drawable.baseline_shopping_cart_24
+        "TRANSPORT" -> R.drawable.baseline_directions_car_24
+        "ENTERTAINMENT" -> R.drawable.baseline_music_note_24
+        "BILLS" -> R.drawable.baseline_receipt_long_24
+        "CLOTHING" -> R.drawable.baseline_checkroom_24
+        "HEALTH" -> R.drawable.baseline_medical_services_24
+        else -> R.drawable.baseline_format_list_bulleted_24
+    }
+
+    override fun getItemCount() = categoryGroups.size
 }

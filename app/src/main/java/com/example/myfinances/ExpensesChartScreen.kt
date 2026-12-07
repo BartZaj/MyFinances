@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -642,14 +643,91 @@ fun CategoryLimitCard(
                     modifier = Modifier.size(100.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier = Modifier.size(96.dp),
-                        color = indicatorColor,
-                        strokeWidth = 10.dp,
-                        trackColor = Color(0xFFB0B0B0),
-                        strokeCap = StrokeCap.Round
-                    )
+                    Canvas(modifier = Modifier.size(96.dp)) {
+                        val strokeWidthPx = 10.dp.toPx()
+                        val halfStroke = strokeWidthPx / 2f
+                        val diameter = size.minDimension - strokeWidthPx
+                        val radius = diameter / 2f
+                        val topLeft = Offset(halfStroke, halfStroke)
+                        val arcSize = Size(diameter, diameter)
+
+                        val trackColor = Color(0xFFB0B0B0)
+                        val gapPx = 4.dp.toPx()      // docelowa szerokość wcięcia
+                        val minGapPx = 2.dp.toPx()   // minimalne wcięcie przy bardzo wysokich %
+
+                        when {
+                            animatedProgress <= 0f -> {
+                                drawArc(
+                                    color = trackColor,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidthPx)
+                                )
+                            }
+
+                            animatedProgress >= 1f -> {
+                                drawArc(
+                                    color = indicatorColor,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidthPx)
+                                )
+                            }
+
+                            else -> {
+                                val radToDeg = 180f / Math.PI.toFloat()
+                                val capAngle = (halfStroke / radius) * radToDeg
+                                val gapAngle = (gapPx / radius) * radToDeg
+                                val minGapAngle = (minGapPx / radius) * radToDeg
+
+                                val rawSweep = animatedProgress * 360f
+                                // Zostawiamy min. przerwę przed 100%, żeby np. 99% nie domknęło koła
+                                val visualSweep = rawSweep.coerceAtMost(360f - minGapAngle)
+
+                                val indicatorStart = -90f + capAngle
+                                val indicatorSweep = (visualSweep - 2f * capAngle).coerceAtLeast(0.1f)
+                                val actualIndicatorVisualSweep = indicatorSweep + 2f * capAngle
+
+                                val remainingVisual = 360f - actualIndicatorVisualSweep
+
+                                // Szare tło rysujemy tylko wtedy, gdy fizycznie zmieści się z dwoma wcięciami
+                                if (remainingVisual > 2f * capAngle + 2f * minGapAngle) {
+                                    val effectiveGap = ((remainingVisual - 2f * capAngle) / 2f)
+                                        .coerceAtMost(gapAngle)
+                                    val trackStart = indicatorStart + indicatorSweep + 2f * capAngle + effectiveGap
+                                    val trackSweep = (remainingVisual - 2f * effectiveGap - 2f * capAngle)
+                                        .coerceAtLeast(0.1f)
+
+                                    drawArc(
+                                        color = trackColor,
+                                        startAngle = trackStart,
+                                        sweepAngle = trackSweep,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                                    )
+                                }
+
+                                drawArc(
+                                    color = indicatorColor,
+                                    startAngle = indicatorStart,
+                                    sweepAngle = indicatorSweep,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                                )
+                            }
+                        }
+                    }
+
                     Text(
                         text = if (hasLimit) "$rawPercent%" else "—",
                         fontSize = 18.sp,

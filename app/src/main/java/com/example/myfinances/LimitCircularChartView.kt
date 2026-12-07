@@ -20,6 +20,7 @@ class LimitCircularChartView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val strokeWidthPx = 10f * density
     private val visualGapPx = 4f * density
+    private val minGapPx = 2f * density
 
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -105,32 +106,43 @@ class LimitCircularChartView @JvmOverloads constructor(
         arcRect.set(left, top, left + size - strokeWidthPx, top + size - strokeWidthPx)
 
         if (currentProgress <= 0f) {
-            // Brak postępu – pełne szare koło
             canvas.drawArc(arcRect, -90f, 360f, false, trackPaint)
             return
         }
 
         if (currentProgress >= 1f) {
-            // 100% – pełne kolorowe koło
             canvas.drawArc(arcRect, -90f, 360f, false, indicatorPaint)
             return
         }
 
-        val activeSweep = currentProgress * 360f
-
-        // Wyliczenie kąta przerwy (uwzględniając zaokrąglone końce obu łuków + 4dp białego odstępu)
         val radius = (size - strokeWidthPx) / 2f
-        val circumference = (2.0 * PI * radius).toFloat()
-        val gapAngle = ((strokeWidthPx + visualGapPx) / circumference) * 360f
+        val radToDeg = (180.0 / PI).toFloat()
+        val capAngle = (halfStroke / radius) * radToDeg
+        val gapAngle = (visualGapPx / radius) * radToDeg
+        val minGapAngle = (minGapPx / radius) * radToDeg
 
-        // 1. Szary tor z przerwami po obu stronach aktywnego łuku
-        val trackSweep = 360f - activeSweep - (2f * gapAngle)
-        if (trackSweep > 0f) {
-            val trackStartAngle = -90f + activeSweep + gapAngle
-            canvas.drawArc(arcRect, trackStartAngle, trackSweep, false, trackPaint)
+        val rawSweep = currentProgress * 360f
+        // Zostawiamy min. przerwę przed 100%, żeby np. 97-99% nie domknęło koła
+        val visualSweep = rawSweep.coerceAtMost(360f - minGapAngle)
+
+        val indicatorStart = -90f + capAngle
+        val indicatorSweep = (visualSweep - 2f * capAngle).coerceAtLeast(0.1f)
+        val actualIndicatorVisualSweep = indicatorSweep + 2f * capAngle
+
+        val remainingVisual = 360f - actualIndicatorVisualSweep
+
+        // 1. Szary tor rysujemy tylko wtedy, gdy zmieści się z oboma wcięciami
+        if (remainingVisual > 2f * capAngle + 2f * minGapAngle) {
+            val effectiveGap = ((remainingVisual - 2f * capAngle) / 2f)
+                .coerceAtMost(gapAngle)
+            val trackStart = indicatorStart + indicatorSweep + 2f * capAngle + effectiveGap
+            val trackSweep = (remainingVisual - 2f * effectiveGap - 2f * capAngle)
+                .coerceAtLeast(0.1f)
+
+            canvas.drawArc(arcRect, trackStart, trackSweep, false, trackPaint)
         }
 
         // 2. Aktywny kolorowy łuk
-        canvas.drawArc(arcRect, -90f, activeSweep, false, indicatorPaint)
+        canvas.drawArc(arcRect, indicatorStart, indicatorSweep, false, indicatorPaint)
     }
 }
