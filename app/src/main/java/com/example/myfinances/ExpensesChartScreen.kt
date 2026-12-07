@@ -58,7 +58,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpensesScreen(
     expensesList: List<Expense>,
@@ -113,7 +112,7 @@ fun ExpensesScreen(
                 onClick = { showAddDialog = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = "Dodaj") },
                 text = { Text("Dodaj wydatek") },
-                containerColor = MaterialTheme.colorScheme.primaryContainer
+                containerColor = MaterialTheme.colorScheme.primary
             )
         }
     ) { paddingValues ->

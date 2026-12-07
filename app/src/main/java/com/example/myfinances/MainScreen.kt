@@ -27,6 +27,7 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import java.time.LocalDate
+import androidx.compose.ui.graphics.Color
 
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
     object Chart : Screen("chart", "Wykres", Icons.Filled.PieChart)
@@ -151,7 +152,9 @@ fun MainScreenHost() {
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = Color(0xFFEEECF0)
+            ) {
                 val items = listOf(
                     Screen.Chart,
                     Screen.Categories,

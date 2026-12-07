@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.MyFinances" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.MyFinances" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item> <!-- ciemne ikony -->
+    </style>
 </resources>

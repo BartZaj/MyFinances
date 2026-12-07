@@ -14,13 +14,13 @@ import java.time.format.DateTimeFormatter
 
 // Te same ikony co w wersji Compose
 fun categoryIconRes(category: ExpenseCategory): Int = when (category.name) {
-    "FOOD" -> R.drawable.baseline_directions_car_24
+    "FOOD" -> R.drawable.baseline_shopping_cart_24
     "TRANSPORT" -> R.drawable.baseline_directions_car_24
-    "ENTERTAINMENT" -> R.drawable.baseline_directions_car_24
-    "CLOTHING" -> R.drawable.baseline_directions_car_24
-    "HEALTH" -> R.drawable.baseline_directions_car_24
-    "BILLS" -> R.drawable.baseline_directions_car_24
-    else -> R.drawable.baseline_directions_car_24
+    "ENTERTAINMENT" -> R.drawable.baseline_music_note_24
+    "BILLS" -> R.drawable.baseline_receipt_long_24
+    "CLOTHING" -> R.drawable.baseline_checkroom_24
+    "HEALTH" -> R.drawable.baseline_medical_services_24
+    else -> R.drawable.baseline_format_list_bulleted_24
 }
 
 class InnerExpenseAdapter
