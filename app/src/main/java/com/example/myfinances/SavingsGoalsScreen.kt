@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,10 +20,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -31,6 +35,12 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
 import java.time.LocalDate
+import kotlin.math.round
+
+private data class FundsSheetRequest(
+    val goal: SavingsGoal,
+    val isSubtract: Boolean
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,7 +52,7 @@ fun SavingsGoalsScreen(
     val listState = rememberLazyListState()
 
     var showAddGoalDialog by remember { mutableStateOf(false) }
-    var goalForFundsSheet by remember { mutableStateOf<SavingsGoal?>(null) }
+    var fundsSheetRequest by remember { mutableStateOf<FundsSheetRequest?>(null) }
     var shouldScrollToTop by remember { mutableStateOf(false) }
 
     val sortedGoals = remember(goalsList) {
@@ -147,7 +157,12 @@ fun SavingsGoalsScreen(
                         SavingsGoalCard(
                             goal = goal,
                             modifier = Modifier.animateItem(),
-                            onAddFundsClick = { goalForFundsSheet = goal },
+                            onAddFundsClick = {
+                                fundsSheetRequest = FundsSheetRequest(goal, isSubtract = false)
+                            },
+                            onSubtractFundsClick = {
+                                fundsSheetRequest = FundsSheetRequest(goal, isSubtract = true)
+                            },
                             onAddAsExpenseClick = {
                                 convertGoalToExpense(goal) {
                                     Toast.makeText(context, "Dodano jako wydatek", Toast.LENGTH_SHORT).show()
@@ -189,24 +204,31 @@ fun SavingsGoalsScreen(
         )
     }
 
-    // BottomSheet do dopłacania kwoty do celu
-    goalForFundsSheet?.let { selectedGoal ->
-        AddFundsBottomSheet(
-            goal = selectedGoal,
-            onDismiss = { goalForFundsSheet = null },
-            onConfirm = { addedAmount ->
+    // BottomSheet do dopłacania lub odejmowania kwoty z celu
+    fundsSheetRequest?.let { request ->
+        UpdateFundsBottomSheet(
+            goal = request.goal,
+            isSubtract = request.isSubtract,
+            onDismiss = { fundsSheetRequest = null },
+            onConfirm = { amount ->
                 val uid = FirebaseAuth.getInstance().currentUser?.uid
                 if (uid != null) {
-                    val newTotal = (selectedGoal.currentAmount + addedAmount).toDouble()
+                    val rawTotal = if (request.isSubtract) {
+                        maxOf(0.0, request.goal.currentAmount.toDouble() - amount.toDouble())
+                    } else {
+                        request.goal.currentAmount.toDouble() + amount.toDouble()
+                    }
+                    val newTotal = round(rawTotal * 100.0) / 100.0
+
                     FirebaseDatabase.getInstance()
                         .getReference("Users")
                         .child(uid)
                         .child("SavingsGoals")
-                        .child(selectedGoal.id)
+                        .child(request.goal.id)
                         .child("currentAmount")
                         .setValue(newTotal)
                 }
-                goalForFundsSheet = null
+                fundsSheetRequest = null
             }
         )
     }
@@ -216,6 +238,7 @@ fun SavingsGoalsScreen(
 private fun SavingsGoalCard(
     goal: SavingsGoal,
     onAddFundsClick: () -> Unit,
+    onSubtractFundsClick: () -> Unit,
     onAddAsExpenseClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -232,6 +255,7 @@ private fun SavingsGoalCard(
         baseColor
     }
     val barColor = if (goal.isCompleted) Color(0xFF52B788) else baseColor
+    val percentColor = if (goal.isCompleted) Color(0xFF2D6A4F) else baseColor
 
     val targetProgress = if (goal.targetAmount > 0f) {
         (goal.currentAmount / goal.targetAmount).coerceIn(0f, 1f)
@@ -246,7 +270,7 @@ private fun SavingsGoalCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(cardBackground)
             .padding(16.dp)
     ) {
@@ -279,6 +303,7 @@ private fun SavingsGoalCard(
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = goal.category.displayName,
                     fontSize = 12.sp,
@@ -289,7 +314,7 @@ private fun SavingsGoalCard(
             if (goal.isCompleted) {
                 Box(
                     modifier = Modifier
-                        .padding(end = 4.dp)
+                        .padding(end = 8.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFFD8F3DC))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -333,7 +358,7 @@ private fun SavingsGoalCard(
                 text = "${goal.progressPercent}%",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.Black
+                color = percentColor
             )
         }
 
@@ -356,6 +381,17 @@ private fun SavingsGoalCard(
             )
         }
 
+        // Data ukończenia (widoczna po dodaniu jako wydatek)
+        if (goal.isCompleted && !goal.completedDate.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Data ukończenia: ${goal.completedDate}",
+                color = Color(0xFF2D6A4F),
+                fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.End)
+            )
+        }
+
         // Dolne przyciski akcji (ukryte po ukończeniu)
         if (!goal.isCompleted) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -365,24 +401,61 @@ private fun SavingsGoalCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (goal.isGoalReached) {
-                    FilledTonalButton(
+                    OutlinedButton(
                         onClick = onAddAsExpenseClick,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, baseColor),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = baseColor
+                        ),
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
                         Text(text = "Dodaj jako wydatek", fontSize = 13.sp)
                     }
                 }
 
+                val canSubtract = goal.currentAmount > 0f
+                Button(
+                    onClick = onSubtractFundsClick,
+                    enabled = canSubtract,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = baseColor,
+                        contentColor = Color.White,
+                        disabledContainerColor = baseColor,
+                        disabledContentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .width(48.dp)
+                        .alpha(if (canSubtract) 1f else 0.4f)
+                        .semantics { contentDescription = "Odejmij kwotę" }
+                ) {
+                    Text(
+                        text = "−",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
                 Button(
                     onClick = onAddFundsClick,
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = baseColor,
                         contentColor = Color.White
-                    )
+                    ),
+                    modifier = Modifier
+                        .width(48.dp)
+                        .semantics { contentDescription = "Dodaj kwotę" }
                 ) {
-                    Text(text = "Dodaj", fontSize = 13.sp)
+                    Text(
+                        text = "+",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -488,8 +561,9 @@ private fun AddSavingsGoalDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddFundsBottomSheet(
+private fun UpdateFundsBottomSheet(
     goal: SavingsGoal,
+    isSubtract: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (Float) -> Unit
 ) {
@@ -508,7 +582,7 @@ private fun AddFundsBottomSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = "Dodaj do: ${goal.name}",
+                text = if (isSubtract) "Odejmij od: ${goal.name}" else "Dodaj do: ${goal.name}",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black,
@@ -522,7 +596,7 @@ private fun AddFundsBottomSheet(
                         amountText = input
                     }
                 },
-                label = { Text("Kwota do dodania (zł)") },
+                label = { Text(if (isSubtract) "Kwota do odjęcia (zł)" else "Kwota do dodania (zł)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier
@@ -543,15 +617,15 @@ private fun AddFundsBottomSheet(
 
                 Button(
                     onClick = {
-                        val addedAmount = amountText.toFloatOrNull()
-                        if (addedAmount != null && addedAmount > 0f) {
-                            onConfirm(addedAmount)
+                        val amount = amountText.toFloatOrNull()
+                        if (amount != null && amount > 0f) {
+                            onConfirm(amount)
                         } else {
                             Toast.makeText(context, "Wprowadź poprawną kwotę", Toast.LENGTH_SHORT).show()
                         }
                     }
                 ) {
-                    Text("Dodaj")
+                    Text(if (isSubtract) "Odejmij" else "Dodaj")
                 }
             }
         }
@@ -561,19 +635,23 @@ private fun AddFundsBottomSheet(
 private fun convertGoalToExpense(goal: SavingsGoal, onDone: () -> Unit) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
     val userRef = FirebaseDatabase.getInstance().getReference("Users").child(uid)
+    val today = LocalDate.now().toString()
 
     val expenseData = mapOf(
         "name" to goal.name,
         "amount" to goal.currentAmount,
-        "date" to LocalDate.now().toString(),
+        "date" to today,
         "category" to goal.category.name
     )
     userRef.child("Expenses").push().setValue(expenseData)
 
+    val completionUpdates = mapOf<String, Any>(
+        "completed" to true,
+        "completedDate" to today
+    )
     userRef.child("SavingsGoals")
         .child(goal.id)
-        .child("completed")
-        .setValue(true)
+        .updateChildren(completionUpdates)
 
     onDone()
 }

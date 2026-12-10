@@ -110,6 +110,7 @@ fun MainScreenHost() {
                             val currentAmount = child.child("currentAmount").getValue(Double::class.java)?.toFloat() ?: 0f
                             val categoryStr = child.child("category").getValue(String::class.java) ?: ExpenseCategory.FOOD.name
                             val isCompleted = child.child("completed").getValue(Boolean::class.java) ?: false
+                            val completedDate = child.child("completedDate").getValue(String::class.java)
 
                             val category = try {
                                 ExpenseCategory.valueOf(categoryStr)
@@ -124,7 +125,8 @@ fun MainScreenHost() {
                                     targetAmount = targetAmount,
                                     currentAmount = currentAmount,
                                     category = category,
-                                    isCompleted = isCompleted
+                                    isCompleted = isCompleted,
+                                    completedDate = completedDate
                                 )
                             )
                         } catch (e: Exception) {

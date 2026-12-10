@@ -23,6 +23,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 
 class SavingsGoalAdapter(
     private val onAddFundsClick: (SavingsGoal) -> Unit,
+    private val onSubtractFundsClick: (SavingsGoal) -> Unit,
     private val onAddAsExpenseClick: (SavingsGoal) -> Unit,
     private val onDeleteClick: (SavingsGoal) -> Unit
 ) : ListAdapter<SavingsGoal, SavingsGoalAdapter.GoalViewHolder>(GoalDiffCallback()) {
@@ -49,14 +50,15 @@ class SavingsGoalAdapter(
         private val tvGoalAmounts: TextView = itemView.findViewById(R.id.tvGoalAmounts)
         private val tvGoalPercent: TextView = itemView.findViewById(R.id.tvGoalPercent)
         private val progressGoal: LinearProgressIndicator = itemView.findViewById(R.id.progressGoal)
+        private val tvCompletedDate: TextView = itemView.findViewById(R.id.tvCompletedDate)
         private val llActions: LinearLayout = itemView.findViewById(R.id.llActions)
+        private val btnSubtractFunds: MaterialButton = itemView.findViewById(R.id.btnSubtractFunds)
         private val btnAddFunds: MaterialButton = itemView.findViewById(R.id.btnAddFunds)
         private val btnAddAsExpense: MaterialButton = itemView.findViewById(R.id.btnAddAsExpense)
 
         fun bind(goal: SavingsGoal) {
             val baseColor = goal.category.color.toArgb()
 
-            // Tło karty i kółko ikony (identycznie jak w InnerExpenseAdapter)
             (itemView.background.mutate() as? GradientDrawable)?.setColor(
                 if (goal.isCompleted) Color.parseColor("#F2F4F3")
                 else ColorUtils.setAlphaComponent(baseColor, 46)
@@ -74,7 +76,6 @@ class SavingsGoalAdapter(
 
             tvGoalAmounts.text = String.format("%.2f / %.2f zł", goal.currentAmount, goal.targetAmount)
             tvGoalAmounts.setTextColor(Color.BLACK)
-
 
             tvGoalPercent.text = "${goal.progressPercent}%"
             tvGoalPercent.setTextColor(if (goal.isCompleted) Color.parseColor("#2D6A4F") else baseColor)
@@ -108,24 +109,43 @@ class SavingsGoalAdapter(
                 tvCompletedBadge.visibility = View.VISIBLE
                 (tvCompletedBadge.background.mutate() as? GradientDrawable)
                     ?.setColor(Color.parseColor("#D8F3DC"))
+
+                if (!goal.completedDate.isNullOrBlank()) {
+                    tvCompletedDate.visibility = View.VISIBLE
+                    tvCompletedDate.text = "Data ukończenia: ${goal.completedDate}"
+                } else {
+                    tvCompletedDate.visibility = View.GONE
+                }
+
                 llActions.visibility = View.GONE
             } else {
                 tvCompletedBadge.visibility = View.GONE
+                tvCompletedDate.visibility = View.GONE
                 llActions.visibility = View.VISIBLE
 
-                btnAddFunds.backgroundTintList = ColorStateList.valueOf(baseColor)
+                val colorStateList = ColorStateList.valueOf(baseColor)
+
+                btnAddFunds.backgroundTintList = colorStateList
                 btnAddFunds.setTextColor(Color.WHITE)
                 btnAddFunds.setOnClickListener { onAddFundsClick(goal) }
 
+                val canSubtract = goal.currentAmount > 0f
+                btnSubtractFunds.isEnabled = canSubtract
+                btnSubtractFunds.alpha = if (canSubtract) 1f else 0.4f
+                btnSubtractFunds.backgroundTintList = colorStateList
+                btnSubtractFunds.setTextColor(Color.WHITE)
+                btnSubtractFunds.setOnClickListener { onSubtractFundsClick(goal) }
+
                 if (goal.isGoalReached) {
                     btnAddAsExpense.visibility = View.VISIBLE
+                    btnAddAsExpense.strokeColor = colorStateList
+                    btnAddAsExpense.setTextColor(baseColor)
                     btnAddAsExpense.setOnClickListener { onAddAsExpenseClick(goal) }
                 } else {
                     btnAddAsExpense.visibility = View.GONE
                 }
             }
 
-            // Przycisk usuwania zawsze aktywny
             btnDeleteGoal.setOnClickListener { onDeleteClick(goal) }
         }
     }

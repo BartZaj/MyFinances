@@ -25,6 +25,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
 import java.time.LocalDate
+import kotlin.math.round
 
 class SavingsGoalsFragment : Fragment() {
 
@@ -73,8 +74,10 @@ class SavingsGoalsFragment : Fragment() {
         tvEmptyState = view.findViewById(R.id.tvEmptyState)
         btnAddGoal = view.findViewById(R.id.btnAddGoal)
 
+// W onCreateView przy tworzeniu adaptera:
         adapter = SavingsGoalAdapter(
-            onAddFundsClick = { goal -> showAddFundsBottomSheet(goal) },
+            onAddFundsClick = { goal -> showUpdateFundsBottomSheet(goal, isSubtract = false) },
+            onSubtractFundsClick = { goal -> showUpdateFundsBottomSheet(goal, isSubtract = true) },
             onAddAsExpenseClick = { goal -> convertGoalToExpense(goal) },
             onDeleteClick = { goal -> deleteGoal(goal) }
         )
@@ -171,7 +174,7 @@ class SavingsGoalsFragment : Fragment() {
         }
     }
 
-    private fun showAddFundsBottomSheet(goal: SavingsGoal) {
+    private fun showUpdateFundsBottomSheet(goal: SavingsGoal, isSubtract: Boolean) {
         val bottomSheetDialog = BottomSheetDialog(requireContext())
         val sheetView = LayoutInflater.from(requireContext())
             .inflate(R.layout.dialog_add_savings_amount, null)
@@ -181,17 +184,24 @@ class SavingsGoalsFragment : Fragment() {
         val btnCancel = sheetView.findViewById<MaterialButton>(R.id.btnCancelAddAmount)
         val btnConfirm = sheetView.findViewById<MaterialButton>(R.id.btnConfirmAddAmount)
 
-        tvTitle.text = "Dodaj do: ${goal.name}"
+        tvTitle.text = if (isSubtract) "Odejmij od: ${goal.name}" else "Dodaj do: ${goal.name}"
+        btnConfirm.text = if (isSubtract) "Odejmij" else "Dodaj"
         attachDecimalValidator(etAddAmount)
 
         btnCancel.setOnClickListener { bottomSheetDialog.dismiss() }
 
         btnConfirm.setOnClickListener {
-            val addedAmount = etAddAmount.text.toString().toFloatOrNull()
-            if (addedAmount != null && addedAmount > 0f) {
+            val amount = etAddAmount.text.toString().toFloatOrNull()
+            if (amount != null && amount > 0f) {
                 val uid = FirebaseAuth.getInstance().currentUser?.uid
                 if (uid != null) {
-                    val newTotal = (goal.currentAmount + addedAmount).toDouble()
+                    val rawTotal = if (isSubtract) {
+                        maxOf(0.0, goal.currentAmount.toDouble() - amount.toDouble())
+                    } else {
+                        goal.currentAmount.toDouble() + amount.toDouble()
+                    }
+                    val newTotal = round(rawTotal * 100.0) / 100.0
+
                     FirebaseDatabase.getInstance()
                         .getReference("Users")
                         .child(uid)
@@ -232,19 +242,23 @@ class SavingsGoalsFragment : Fragment() {
     private fun convertGoalToExpense(goal: SavingsGoal) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val userRef = FirebaseDatabase.getInstance().getReference("Users").child(uid)
+        val today = LocalDate.now().toString()
 
         val expenseData = mapOf(
             "name" to goal.name,
             "amount" to goal.currentAmount,
-            "date" to LocalDate.now().toString(),
+            "date" to today,
             "category" to goal.category.name
         )
         userRef.child("Expenses").push().setValue(expenseData)
 
+        val completionUpdates = mapOf<String, Any>(
+            "completed" to true,
+            "completedDate" to today
+        )
         userRef.child("SavingsGoals")
             .child(goal.id)
-            .child("completed")
-            .setValue(true)
+            .updateChildren(completionUpdates)
 
         Toast.makeText(requireContext(), "Dodano jako wydatek", Toast.LENGTH_SHORT).show()
     }
