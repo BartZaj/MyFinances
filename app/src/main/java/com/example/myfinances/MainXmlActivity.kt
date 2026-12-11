@@ -174,6 +174,9 @@ class MainXmlActivity : AppCompatActivity() {
         }
         goalsRef!!.addValueEventListener(goalsEventListener!!)
     }
+    fun navigateToTab(menuItemId: Int) {
+        findViewById<BottomNavigationView>(R.id.bottom_navigation).selectedItemId = menuItemId
+    }
 
     override fun onDestroy() {
         super.onDestroy()

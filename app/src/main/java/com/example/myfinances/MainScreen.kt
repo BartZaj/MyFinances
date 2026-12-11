@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -27,7 +28,6 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import java.time.LocalDate
-import androidx.compose.ui.graphics.Color
 
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
     object Chart : Screen("chart", "Wykres", Icons.Filled.PieChart)
@@ -42,6 +42,16 @@ fun MainScreenHost() {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    val navigateToTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     // Stany dla wydatków
     var expensesList by remember { mutableStateOf<List<Expense>>(emptyList()) }
@@ -169,15 +179,7 @@ fun MainScreenHost() {
                             icon = { Icon(screen.icon, contentDescription = screen.title) },
                             label = { Text(screen.title) },
                             selected = currentRoute == screen.route,
-                            onClick = {
-                                navController.navigate(screen.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                            onClick = { navigateToTab(screen.route) }
                         )
                     }
                 }
@@ -202,7 +204,11 @@ fun MainScreenHost() {
             }
         ) {
             composable(Screen.Chart.route) {
-                ExpensesScreen(expensesList = expensesList, isLoading = isLoading)
+                ExpensesScreen(
+                    expensesList = expensesList,
+                    isLoading = isLoading,
+                    onShowHistoryClick = { navigateToTab(Screen.ExpensesList.route) }
+                )
             }
             composable(Screen.Categories.route) {
                 MonthlyChartScreen(expensesList = expensesList, isLoading = isLoading)

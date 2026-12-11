@@ -58,11 +58,14 @@ import com.google.firebase.database.ValueEventListener
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 
 @Composable
 fun ExpensesScreen(
     expensesList: List<Expense>,
-    isLoading: Boolean
+    isLoading: Boolean,
+    onShowHistoryClick: () -> Unit = {}
 ) {
     DisposableEffect(Unit) {
         Trace.beginSection("ComposeScreen_ExpensesChart")
@@ -108,6 +111,25 @@ fun ExpensesScreen(
 
     Scaffold(
         containerColor = Color.White,
+        topBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Text(
+                    text = "MyFinances",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = FontStyle.Italic,
+                    fontFamily = FontFamily.Serif,
+                    letterSpacing = 0.8.sp
+                )
+            }
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showAddDialog = true },
@@ -138,6 +160,15 @@ fun ExpensesScreen(
                         }
                 }
 
+                val recentExpenses = remember(expensesList) {
+                    expensesList
+                        .sortedWith(
+                            compareByDescending<Expense> { it.date }
+                                .thenByDescending { it.id }
+                        )
+                        .take(3)
+                }
+
                 val maxTotal = categoryTotals.values.maxOrNull() ?: 0f
                 val yAxisMax = when {
                     maxTotal >= 1000f -> ((maxTotal / 500).toInt() + 1) * 500f
@@ -154,14 +185,14 @@ fun ExpensesScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = "Podsumowanie Wydatków",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 32.dp, top = 8.dp)
+                        modifier = Modifier.padding(bottom = 32.dp, top = 4.dp)
                     )
 
                     val xAxisLabelSpace = 40.dp
@@ -242,9 +273,67 @@ fun ExpensesScreen(
                         }
                     }
 
-                    // ==========================================
-                    // MIEJSCE NA 3 OSTATNIE TRANSAKCJE (W PRZYSZŁOŚCI)
-                    // ==========================================
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 3 ostatnie wydatki
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Ostatnie wydatki",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+
+                        TextButton(
+                            onClick = onShowHistoryClick,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                text = "Wyświetl historię",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    if (recentExpenses.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Brak zapisanych wydatków.",
+                                color = Color.Gray,
+                                fontSize = 14.sp
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            recentExpenses.forEach { expense ->
+                                ExpenseListItemCard(
+                                    expense = expense,
+                                    onClick = {
+                                        val intent = Intent(context, ExpenseDetailActivity::class.java).apply {
+                                            putExtra("EXTRA_ID", expense.id)
+                                        }
+                                        context.startActivity(intent)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(24.dp))
 
                     // Sekcja limitów kategorii

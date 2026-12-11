@@ -2,6 +2,7 @@ package com.example.myfinances
 
 import android.app.DatePickerDialog
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Trace
 import android.text.Editable
@@ -16,8 +17,12 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.MarginPageTransformer
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -32,9 +37,7 @@ import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import java.time.LocalDate
-import android.graphics.drawable.GradientDrawable
-import androidx.compose.ui.graphics.toArgb
-import androidx.viewpager2.widget.MarginPageTransformer
+
 class ExpensesChartFragment : Fragment() {
 
     private lateinit var progressBar: ProgressBar
@@ -43,6 +46,11 @@ class ExpensesChartFragment : Fragment() {
     private lateinit var fabAddExpense: ExtendedFloatingActionButton
     private lateinit var vpCategoryLimits: ViewPager2
     private lateinit var limitAdapter: CategoryLimitAdapter
+
+    private lateinit var rvRecentExpenses: RecyclerView
+    private lateinit var tvRecentEmpty: TextView
+    private lateinit var btnShowHistory: MaterialButton
+    private lateinit var recentAdapter: InnerExpenseAdapter
 
     // Stan danych z obecnego miesiąca oraz limitów z Firebase
     private var currentMonthExpenses: List<Expense> = emptyList()
@@ -62,6 +70,15 @@ class ExpensesChartFragment : Fragment() {
 
             drawChart(currentMonthExpenses)
 
+            // 3 ostatnie wydatki z całej historii (data malejąco, w ramach dnia klucz push() malejąco)
+            val recentExpenses = allExpenses
+                .sortedWith(
+                    compareByDescending<Expense> { it.date }
+                        .thenByDescending { it.id }
+                )
+                .take(3)
+            updateRecentExpenses(recentExpenses)
+
             updateLimitsPager()
         }
     }
@@ -78,6 +95,25 @@ class ExpensesChartFragment : Fragment() {
         categoriesChartView = view.findViewById(R.id.categoriesChartView)
         fabAddExpense = view.findViewById(R.id.fabAddExpense)
         vpCategoryLimits = view.findViewById(R.id.vpCategoryLimits)
+
+        rvRecentExpenses = view.findViewById(R.id.rvRecentExpenses)
+        tvRecentEmpty = view.findViewById(R.id.tvRecentEmpty)
+        btnShowHistory = view.findViewById(R.id.btnShowHistory)
+
+        // Konfiguracja listy 3 ostatnich wydatków (ten sam adapter co w ExpensesListFragment)
+        recentAdapter = InnerExpenseAdapter(emptyList()) { expense ->
+            val intent = Intent(requireContext(), ExpenseDetailXMLActivity::class.java).apply {
+                putExtra("EXTRA_ID", expense.id)
+            }
+            startActivity(intent)
+        }
+        rvRecentExpenses.layoutManager = LinearLayoutManager(requireContext())
+        rvRecentExpenses.adapter = recentAdapter
+        rvRecentExpenses.isNestedScrollingEnabled = false
+
+        btnShowHistory.setOnClickListener {
+            (activity as? MainXmlActivity)?.navigateToTab(R.id.nav_expenses_list)
+        }
 
         // Konfiguracja ViewPager2 dla kart limitów
         limitAdapter = CategoryLimitAdapter(
@@ -155,6 +191,17 @@ class ExpensesChartFragment : Fragment() {
         super.onDestroyView()
         (activity as? MainXmlActivity)?.removeDataListener(dataListener)
         limitsListener?.let { limitsRef?.removeEventListener(it) }
+    }
+
+    private fun updateRecentExpenses(recentExpenses: List<Expense>) {
+        if (recentExpenses.isEmpty()) {
+            rvRecentExpenses.visibility = View.GONE
+            tvRecentEmpty.visibility = View.VISIBLE
+        } else {
+            rvRecentExpenses.visibility = View.VISIBLE
+            tvRecentEmpty.visibility = View.GONE
+            recentAdapter.updateData(recentExpenses)
+        }
     }
 
     private fun observeLimitsFromFirebase() {
