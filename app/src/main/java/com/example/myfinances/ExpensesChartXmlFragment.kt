@@ -17,6 +17,9 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import android.content.Context
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.Fragment
@@ -36,8 +39,8 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import com.google.android.material.textfield.TextInputLayout
 import java.time.LocalDate
-
 class ExpensesChartFragment : Fragment() {
 
     private lateinit var progressBar: ProgressBar
@@ -310,10 +313,23 @@ class ExpensesChartFragment : Fragment() {
         val dialogView =
             LayoutInflater.from(requireContext()).inflate(R.layout.dialog_add_expense, null)
 
+        val tilName = dialogView.findViewById<TextInputLayout>(R.id.tilExpenseName)
+        val tilAmount = dialogView.findViewById<TextInputLayout>(R.id.tilExpenseAmount)
+        val tilDate = dialogView.findViewById<TextInputLayout>(R.id.tilExpenseDate)
+
         val etName = dialogView.findViewById<TextInputEditText>(R.id.etExpenseName)
         val etAmount = dialogView.findViewById<TextInputEditText>(R.id.etExpenseAmount)
         val etDate = dialogView.findViewById<TextInputEditText>(R.id.etExpenseDate)
         val spinnerCategory = dialogView.findViewById<AutoCompleteTextView>(R.id.spinnerCategory)
+
+        fun setFieldError(til: TextInputLayout, message: String?) {
+            if (message == null) {
+                til.error = null
+                til.isErrorEnabled = false
+            } else {
+                til.error = message
+            }
+        }
 
         val categories = ExpenseCategory.values()
         val adapter = ArrayAdapter(
@@ -336,6 +352,10 @@ class ExpensesChartFragment : Fragment() {
                 { _, year, month, dayOfMonth ->
                     selectedDate = LocalDate.of(year, month + 1, dayOfMonth)
                     etDate.setText(selectedDate.toString())
+                    setFieldError(
+                        tilDate,
+                        if (selectedDate.isAfter(LocalDate.now())) "Nie można wybrać daty z przyszłości" else null
+                    )
                 },
                 selectedDate.year,
                 selectedDate.monthValue - 1,
@@ -343,8 +363,18 @@ class ExpensesChartFragment : Fragment() {
             ).show()
         }
 
+        etName.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                if (!s.isNullOrBlank()) setFieldError(tilName, null)
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+
         etAmount.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!s.isNullOrBlank()) setFieldError(tilAmount, null)
+            }
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val input = s.toString()
@@ -354,6 +384,17 @@ class ExpensesChartFragment : Fragment() {
                 }
             }
         })
+
+        etAmount.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                v.clearFocus()
+                val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.hideSoftInputFromWindow(v.windowToken, 0)
+                true
+            } else {
+                false
+            }
+        }
 
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Dodaj wydatek")
@@ -365,16 +406,42 @@ class ExpensesChartFragment : Fragment() {
         dialog.show()
 
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val name = etName.text.toString()
-            val amountText = etAmount.text.toString()
-            val finalAmount = amountText.toFloatOrNull() ?: 0f
+            val name = etName.text.toString().trim()
+            val amountText = etAmount.text.toString().trim()
+            val finalAmount = amountText.toFloatOrNull()
 
-            val selectedCategoryName = spinnerCategory.text.toString()
-            val selectedCategory =
-                categories.firstOrNull { it.displayName == selectedCategoryName }
-                    ?: ExpenseCategory.FOOD
+            var isValid = true
 
-            if (name.isNotBlank() && finalAmount > 0) {
+            if (name.isBlank()) {
+                setFieldError(tilName, "Pole wymagane")
+                isValid = false
+            } else {
+                setFieldError(tilName, null)
+            }
+
+            if (amountText.isBlank()) {
+                setFieldError(tilAmount, "Pole wymagane")
+                isValid = false
+            } else if (finalAmount == null || finalAmount <= 0f) {
+                setFieldError(tilAmount, "Kwota musi być większa od 0")
+                isValid = false
+            } else {
+                setFieldError(tilAmount, null)
+            }
+
+            if (selectedDate.isAfter(LocalDate.now())) {
+                setFieldError(tilDate, "Nie można wybrać daty z przyszłości")
+                isValid = false
+            } else {
+                setFieldError(tilDate, null)
+            }
+
+            if (isValid && finalAmount != null) {
+                val selectedCategoryName = spinnerCategory.text.toString()
+                val selectedCategory =
+                    categories.firstOrNull { it.displayName == selectedCategoryName }
+                        ?: ExpenseCategory.FOOD
+
                 val uid = FirebaseAuth.getInstance().currentUser?.uid
                 if (uid != null) {
                     val databaseRef =
@@ -390,8 +457,6 @@ class ExpensesChartFragment : Fragment() {
                     newExpenseRef.setValue(expenseData)
                 }
                 dialog.dismiss()
-            } else {
-                Toast.makeText(requireContext(), "Wprowadź poprawne dane", Toast.LENGTH_SHORT).show()
             }
         }
     }

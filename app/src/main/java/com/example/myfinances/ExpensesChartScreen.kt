@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.MusicNote
@@ -50,6 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.material.icons.filled.Error
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
@@ -58,8 +60,6 @@ import com.google.firebase.database.ValueEventListener
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 
 @Composable
 fun ExpensesScreen(
@@ -440,6 +440,10 @@ fun AddExpenseDialog(
     var name by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
 
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var amountError by remember { mutableStateOf<String?>(null) }
+    var dateError by remember { mutableStateOf<String?>(null) }
+
     var categoryExpanded by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf(ExpenseCategory.FOOD) }
 
@@ -457,7 +461,13 @@ fun AddExpenseDialog(
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
-                        selectedDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+                        val pickedDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+                        selectedDate = pickedDate
+                        dateError = if (pickedDate.isAfter(LocalDate.now())) {
+                            "Nie można wybrać daty z przyszłości"
+                        } else {
+                            null
+                        }
                     }
                     showDatePicker = false
                 }) {
@@ -484,9 +494,23 @@ fun AddExpenseDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = {
+                        name = it
+                        if (nameError != null && it.isNotBlank()) nameError = null
+                    },
                     label = { Text("Nazwa wydatku") },
                     singleLine = true,
+                    isError = nameError != null,
+                    supportingText = nameError?.let { { Text(it) } },
+                    trailingIcon = {
+                        if (nameError != null) {
+                            Icon(
+                                imageVector = Icons.Filled.Error,
+                                contentDescription = "Błąd",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -495,11 +519,23 @@ fun AddExpenseDialog(
                     onValueChange = { newValue ->
                         if (newValue.isEmpty() || newValue.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
                             amountText = newValue
+                            if (amountError != null) amountError = null
                         }
                     },
                     label = { Text("Kwota") },
                     singleLine = true,
+                    isError = amountError != null,
+                    supportingText = amountError?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    trailingIcon = {
+                        if (amountError != null) {
+                            Icon(
+                                imageVector = Icons.Filled.Error,
+                                contentDescription = "Błąd",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -511,17 +547,30 @@ fun AddExpenseDialog(
                             indication = null
                         ) { showDatePicker = true }
                 ) {
+                    val isDateError = dateError != null
                     OutlinedTextField(
                         value = selectedDate.toString(),
                         onValueChange = {},
                         readOnly = true,
                         enabled = false,
+                        isError = isDateError,
+                        supportingText = dateError?.let { { Text(it) } },
                         label = { Text("Data") },
+                        trailingIcon = {
+                            if (isDateError) {
+                                Icon(
+                                    imageVector = Icons.Filled.Error,
+                                    contentDescription = "Błąd"
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                            disabledBorderColor = MaterialTheme.colorScheme.outline,
-                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            disabledBorderColor = if (isDateError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+                            disabledLabelColor = if (isDateError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            disabledSupportingTextColor = MaterialTheme.colorScheme.error,
+                            disabledTrailingIconColor = MaterialTheme.colorScheme.error
                         )
                     )
                 }
@@ -561,9 +610,22 @@ fun AddExpenseDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val finalAmount = amountText.toFloatOrNull() ?: 0f
-                    if (name.isNotBlank() && finalAmount > 0) {
-                        onAdd(name, finalAmount, selectedDate, selectedCategory)
+                    val finalAmount = amountText.toFloatOrNull()
+
+                    nameError = if (name.isBlank()) "Pole wymagane" else null
+                    amountError = when {
+                        amountText.isBlank() -> "Pole wymagane"
+                        finalAmount == null || finalAmount <= 0f -> "Kwota musi być większa od 0"
+                        else -> null
+                    }
+                    dateError = if (selectedDate.isAfter(LocalDate.now())) {
+                        "Nie można wybrać daty z przyszłości"
+                    } else {
+                        null
+                    }
+
+                    if (nameError == null && amountError == null && dateError == null && finalAmount != null) {
+                        onAdd(name.trim(), finalAmount, selectedDate, selectedCategory)
                     }
                 }
             ) {
