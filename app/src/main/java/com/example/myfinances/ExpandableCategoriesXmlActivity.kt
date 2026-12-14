@@ -1,6 +1,5 @@
 package com.example.myfinances
 
-import android.animation.ValueAnimator
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -24,41 +23,67 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.*
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class ExpandableCategoriesXmlActivity : AppCompatActivity() {
 
-    private lateinit var recyclerView: RecyclerView
+    private lateinit var toolbar: MaterialToolbar
     private lateinit var progressBar: ProgressBar
+    private lateinit var contentLayout: LinearLayout
+    private lateinit var tvMonthYear: TextView
+    private lateinit var tvTotalSum: TextView
+    private lateinit var recyclerView: RecyclerView
 
     private var targetMonth: YearMonth? = null
+
+    private var expensesRef: DatabaseReference? = null
+    private var valueEventListener: ValueEventListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_expandable_categories)
 
-        recyclerView = findViewById(R.id.recyclerView)
-        progressBar = findViewById(R.id.progressBar)
+        bindViews()
+
+        toolbar.setNavigationOnClickListener { finish() }
         recyclerView.layoutManager = LinearLayoutManager(this)
 
         val selectedMonthStr = intent.getStringExtra("SELECTED_MONTH")
         targetMonth = selectedMonthStr?.let { YearMonth.parse(it) }
 
-        loadData()
+        tvMonthYear.text = formatMonthYearPl(targetMonth)
+
+        observeExpenses()
     }
 
-    private fun loadData() {
+    private fun bindViews() {
+        toolbar = findViewById(R.id.toolbarCategories)
+        progressBar = findViewById(R.id.progressBar)
+        contentLayout = findViewById(R.id.contentLayout)
+        tvMonthYear = findViewById(R.id.tvMonthYear)
+        tvTotalSum = findViewById(R.id.tvTotalSum)
+        recyclerView = findViewById(R.id.recyclerView)
+    }
+
+    private fun observeExpenses() {
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         if (uid == null) {
             progressBar.visibility = View.GONE
             return
         }
-        val databaseRef = FirebaseDatabase.getInstance().getReference("Users").child(uid).child("Expenses")
 
-        databaseRef.addValueEventListener(object : ValueEventListener {
+        expensesRef = FirebaseDatabase.getInstance()
+            .getReference("Users")
+            .child(uid)
+            .child("Expenses")
+
+        val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val fetchedExpenses = mutableListOf<Expense>()
                 for (child in snapshot.children) {
@@ -68,18 +93,26 @@ class ExpandableCategoriesXmlActivity : AppCompatActivity() {
                     val dateStr = child.child("date").getValue(String::class.java) ?: LocalDate.now().toString()
                     val catStr = child.child("category").getValue(String::class.java) ?: ExpenseCategory.OTHER.name
 
+                    val category = try {
+                        ExpenseCategory.valueOf(catStr)
+                    } catch (_: IllegalArgumentException) {
+                        ExpenseCategory.OTHER
+                    }
+
                     val expenseDate = LocalDate.parse(dateStr)
 
-                    // 3. Filtrowanie danych z uwzględnieniem wybranego miesiąca
                     if (targetMonth == null || YearMonth.from(expenseDate) == targetMonth) {
-                        fetchedExpenses.add(Expense(id, name, amount, expenseDate, ExpenseCategory.valueOf(catStr)))
+                        fetchedExpenses.add(Expense(id, name, amount, expenseDate, category))
                     }
                 }
 
                 val grouped = fetchedExpenses.groupBy { it.category }
+                val totalSum = fetchedExpenses.sumOf { it.amount.toDouble() }
+                tvTotalSum.text = String.format(Locale("pl", "PL"), "%.2f zł", totalSum)
 
                 progressBar.visibility = View.GONE
-                recyclerView.visibility = View.VISIBLE
+                contentLayout.visibility = View.VISIBLE
+
                 val currentAdapter = recyclerView.adapter as? CategoryExpandableAdapter
                 if (currentAdapter == null) {
                     recyclerView.adapter = CategoryExpandableAdapter(grouped)
@@ -91,7 +124,22 @@ class ExpandableCategoriesXmlActivity : AppCompatActivity() {
             override fun onCancelled(error: DatabaseError) {
                 progressBar.visibility = View.GONE
             }
-        })
+        }
+
+        valueEventListener = listener
+        expensesRef?.addValueEventListener(listener)
+    }
+
+    private fun formatMonthYearPl(month: YearMonth?): String {
+        if (month == null) return "Wszystkie wydatki"
+        val localePl = Locale("pl", "PL")
+        val formatter = DateTimeFormatter.ofPattern("LLLL yyyy", localePl)
+        return month.format(formatter).replaceFirstChar { it.uppercase(localePl) }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        valueEventListener?.let { expensesRef?.removeEventListener(it) }
     }
 }
 
@@ -265,7 +313,7 @@ class CategoryExpandableAdapter(groupedExpenses: Map<ExpenseCategory, List<Expen
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    setMargins(0, 20, 0, 20)
+                    setPadding(0, 21, 0, 21)
                 }
                 setBackgroundResource(rippleResId)
                 isClickable = true
@@ -291,8 +339,9 @@ class CategoryExpandableAdapter(groupedExpenses: Map<ExpenseCategory, List<Expen
             val textCol = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
+                    0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
+                    1f
                 )
             }
 
@@ -306,6 +355,12 @@ class CategoryExpandableAdapter(groupedExpenses: Map<ExpenseCategory, List<Expen
                 text = expense.date.toString()
                 setTextColor(Color.GRAY)
                 textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = 12
+                }
             }
 
             textCol.addView(tvName)

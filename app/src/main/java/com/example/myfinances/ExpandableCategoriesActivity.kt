@@ -11,18 +11,19 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.MedicalServices
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,12 +44,13 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class ExpandableCategoriesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Odbieramy wybrany miesiąc z Intencji (jeśli został przekazany)
         val selectedMonthStr = intent.getStringExtra("SELECTED_MONTH")
 
         setContent {
@@ -57,7 +59,10 @@ class ExpandableCategoriesActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = Color.White
                 ) {
-                    ExpandableCategoriesScreen(selectedMonthStr = selectedMonthStr)
+                    ExpandableCategoriesScreen(
+                        selectedMonthStr = selectedMonthStr,
+                        onBackClick = { finish() }
+                    )
                 }
             }
         }
@@ -91,14 +96,29 @@ private fun prepareCategoryGroups(groupedExpenses: Map<ExpenseCategory, List<Exp
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpandableCategoriesScreen(selectedMonthStr: String?) {
+fun ExpandableCategoriesScreen(
+    selectedMonthStr: String?,
+    onBackClick: () -> Unit
+) {
     var categoryGroups by remember { mutableStateOf<List<CategoryGroup>>(emptyList()) }
+    var totalSum by remember { mutableStateOf(0.0) }
     var isLoading by remember { mutableStateOf(true) }
     var expandedCategoryNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
     val targetMonth = remember(selectedMonthStr) {
         selectedMonthStr?.let { YearMonth.parse(it) }
+    }
+
+    val monthYearLabel = remember(targetMonth) {
+        if (targetMonth == null) {
+            "Wszystkie wydatki"
+        } else {
+            val localePl = Locale("pl", "PL")
+            val formatter = DateTimeFormatter.ofPattern("LLLL yyyy", localePl)
+            targetMonth.format(formatter).replaceFirstChar { it.uppercase(localePl) }
+        }
     }
 
     DisposableEffect(Unit) {
@@ -119,13 +139,19 @@ fun ExpandableCategoriesScreen(selectedMonthStr: String?) {
                     val dateStr = child.child("date").getValue(String::class.java) ?: LocalDate.now().toString()
                     val catStr = child.child("category").getValue(String::class.java) ?: ExpenseCategory.OTHER.name
 
+                    val category = try {
+                        ExpenseCategory.valueOf(catStr)
+                    } catch (_: IllegalArgumentException) {
+                        ExpenseCategory.OTHER
+                    }
+
                     val expenseDate = LocalDate.parse(dateStr)
                     if (targetMonth == null || YearMonth.from(expenseDate) == targetMonth) {
-                        fetchedExpenses.add(Expense(id, name, amount, expenseDate, ExpenseCategory.valueOf(catStr)))
+                        fetchedExpenses.add(Expense(id, name, amount, expenseDate, category))
                     }
                 }
 
-                // Sortowanie kategorii, wydatków i liczenie sum odbywa się raz przy zmianie danych
+                totalSum = fetchedExpenses.sumOf { it.amount.toDouble() }
                 categoryGroups = prepareCategoryGroups(fetchedExpenses.groupBy { it.category })
                 isLoading = false
             }
@@ -138,35 +164,91 @@ fun ExpandableCategoriesScreen(selectedMonthStr: String?) {
         onDispose { databaseRef.removeEventListener(listener) }
     }
 
-    if (isLoading) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(
-                items = categoryGroups,
-                key = { group -> group.category.name }
-            ) { group ->
-                val isExpanded = expandedCategoryNames.contains(group.category.name)
-
-                ExpandableCategoryCard(
-                    category = group.category,
-                    expenses = group.sortedExpenses,
-                    totalFormatted = group.totalFormatted,
-                    isExpanded = isExpanded,
-                    onExpandChange = { expanded ->
-                        expandedCategoryNames = if (expanded) {
-                            expandedCategoryNames + group.category.name
-                        } else {
-                            expandedCategoryNames - group.category.name
-                        }
+    Scaffold(
+        containerColor = Color.White,
+        topBar = {
+            TopAppBar(
+                expandedHeight = 52.dp,
+                title = { Text(text = "Wydatki w kategoriach") },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Wstecz"
+                        )
                     }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.White,
+                    titleContentColor = Color.Black,
+                    navigationIconContentColor = Color.Black
                 )
+            )
+        }
+    ) { innerPadding ->
+        if (isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = Color(0xFF74C69D))
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp)
+                ) {
+                    Text(
+                        text = monthYearLabel,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Gray
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = String.format(Locale("pl", "PL"), "%.2f zł", totalSum),
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        items = categoryGroups,
+                        key = { group -> group.category.name }
+                    ) { group ->
+                        val isExpanded = expandedCategoryNames.contains(group.category.name)
+
+                        ExpandableCategoryCard(
+                            category = group.category,
+                            expenses = group.sortedExpenses,
+                            totalFormatted = group.totalFormatted,
+                            isExpanded = isExpanded,
+                            onExpandChange = { expanded ->
+                                expandedCategoryNames = if (expanded) {
+                                    expandedCategoryNames + group.category.name
+                                } else {
+                                    expandedCategoryNames - group.category.name
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -193,7 +275,6 @@ fun ExpandableCategoryCard(
             .background(backgroundColor)
             .animateContentSize()
     ) {
-        // Nagłówek
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -256,7 +337,6 @@ fun ExpandableCategoryCard(
         }
 
         if (isExpanded) {
-            Divider(color = baseColor.copy(alpha = 0.4f))
 
             Column(
                 modifier = Modifier
