@@ -68,13 +68,40 @@
                     android:layout_marginBottom="4dp"
                     android:text="Podsumowanie Wydatków XML"
                     android:textColor="#000000"
+                    android:paddingBottom="10dp"
                     android:textSize="24sp"
                     android:textStyle="bold" />
+
+                <!-- Suma wydatków z bieżącego miesiąca -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="start"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Suma wydatków w tym miesiącu:"
+                        android:textColor="#888888"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvCurrentMonthTotal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="0,00 zł"
+                        android:textColor="#000000"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <com.example.myfinances.CategoriesChartView
                     android:id="@+id/categoriesChartView"
                     android:layout_width="match_parent"
-                    android:layout_height="340dp" />
+                    android:layout_height="300dp" />
 
                 <!-- ========================================== -->
                 <!-- SEKCJA 3 OSTATNICH WYDATKÓW -->
@@ -82,8 +109,8 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:layout_marginBottom="2dp"
+                    android:layout_marginTop="28dp"
+                    android:layout_marginBottom="12dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -138,7 +165,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="8dp"
-                    android:text="Limity kategorii (przesuń w bok)"
+                    android:text="Limity kategorii"
                     android:textColor="#000000"
                     android:textSize="18sp"
                     android:textStyle="bold" />

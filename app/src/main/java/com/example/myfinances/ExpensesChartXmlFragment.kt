@@ -41,6 +41,8 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import com.google.android.material.textfield.TextInputLayout
 import java.time.LocalDate
+import java.util.Locale
+
 class ExpensesChartFragment : Fragment() {
 
     private lateinit var progressBar: ProgressBar
@@ -55,12 +57,16 @@ class ExpensesChartFragment : Fragment() {
     private lateinit var btnShowHistory: MaterialButton
     private lateinit var recentAdapter: InnerExpenseAdapter
 
+
     // Stan danych z obecnego miesiąca oraz limitów z Firebase
     private var currentMonthExpenses: List<Expense> = emptyList()
     private var categoryLimits: Map<ExpenseCategory, Float> = emptyMap()
 
     private var limitsRef: DatabaseReference? = null
     private var limitsListener: ValueEventListener? = null
+
+    private lateinit var tvCurrentMonthTotal: TextView
+    private val plLocale = Locale("pl", "PL")
 
     private val dataListener: (List<Expense>) -> Unit = { allExpenses ->
         if (isAdded) {
@@ -98,6 +104,7 @@ class ExpensesChartFragment : Fragment() {
         categoriesChartView = view.findViewById(R.id.categoriesChartView)
         fabAddExpense = view.findViewById(R.id.fabAddExpense)
         vpCategoryLimits = view.findViewById(R.id.vpCategoryLimits)
+        tvCurrentMonthTotal = view.findViewById(R.id.tvCurrentMonthTotal)
 
         rvRecentExpenses = view.findViewById(R.id.rvRecentExpenses)
         tvRecentEmpty = view.findViewById(R.id.tvRecentEmpty)
@@ -464,6 +471,9 @@ class ExpensesChartFragment : Fragment() {
     private fun drawChart(expenses: List<Expense>) {
         progressBar.visibility = View.GONE
         contentLayout.visibility = View.VISIBLE
+
+        val currentMonthTotal = expenses.sumOf { it.amount.toDouble() }
+        tvCurrentMonthTotal.text = String.format(plLocale, "%.2f zł", currentMonthTotal)
 
         val categoryTotals = expenses.groupBy { it.category }
             .mapValues { entry -> entry.value.sumOf { it.amount.toDouble() }.toFloat() }

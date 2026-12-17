@@ -60,6 +60,7 @@ import com.google.firebase.database.ValueEventListener
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 @Composable
 fun ExpensesScreen(
@@ -153,6 +154,11 @@ fun ExpensesScreen(
                     }
                 }
 
+                val currentMonthTotal = remember(currentMonthExpenses) {
+                    currentMonthExpenses.sumOf { it.amount.toDouble() }
+                }
+                val plLocale = remember { Locale("pl", "PL") }
+
                 val categoryTotals = remember(currentMonthExpenses) {
                     currentMonthExpenses.groupBy { it.category }
                         .mapValues { entry ->
@@ -192,15 +198,37 @@ fun ExpensesScreen(
                         text = "Podsumowanie Wydatków",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 32.dp, top = 4.dp)
+                        modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
                     )
+
+                    // Suma wydatków z bieżącego miesiąca
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 32.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text(
+                            text = "Suma wydatków w tym miesiącu:",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Gray
+                        )
+                        Text(
+                            text = String.format(plLocale, "%.2f zł", currentMonthTotal),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
 
                     val xAxisLabelSpace = 40.dp
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(320.dp)
+                            .height(280.dp)
                     ) {
                         Column(
                             modifier = Modifier
@@ -273,7 +301,7 @@ fun ExpensesScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     // 3 ostatnie wydatki
                     Row(
@@ -338,7 +366,7 @@ fun ExpensesScreen(
 
                     // Sekcja limitów kategorii
                     Text(
-                        text = "Limity kategorii (przesuń w bok)",
+                        text = "Limity kategorii",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,
