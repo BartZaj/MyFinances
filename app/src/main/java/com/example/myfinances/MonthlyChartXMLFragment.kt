@@ -11,15 +11,19 @@ import android.widget.TextView
 import androidx.fragment.app.Fragment
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class MonthlyChartFragment : Fragment() {
 
     private lateinit var chartView: MonthsChartView
     private lateinit var tvToggleBar: TextView
     private lateinit var tvToggleLine: TextView
+    private lateinit var tvTotalAmount: TextView
+    private lateinit var tvAverageAmount: TextView
     private var isBarChart = true
 
-    // Callback odświeżający dane
+    private val plLocale = Locale.forLanguageTag("pl-PL")
+
     private val dataListener: (List<Expense>) -> Unit = { expenses ->
         processExpensesForChart(expenses)
     }
@@ -34,10 +38,11 @@ class MonthlyChartFragment : Fragment() {
         chartView = view.findViewById(R.id.chartView)
         tvToggleBar = view.findViewById(R.id.tvToggleBar)
         tvToggleLine = view.findViewById(R.id.tvToggleLine)
+        tvTotalAmount = view.findViewById(R.id.tvTotalAmount)
+        tvAverageAmount = view.findViewById(R.id.tvAverageAmount)
 
         setupToggle()
 
-        // Podpinamy Listenera do MainXmlActivity
         (activity as? MainXmlActivity)?.addDataListener(dataListener)
 
         chartView.setOnMonthClickListener { selectedMonth ->
@@ -85,6 +90,12 @@ class MonthlyChartFragment : Fragment() {
                 .sumOf { it.amount.toDouble() }.toFloat()
             Pair(month.format(formatter), total)
         }
+
+        val totalSum = chartData.sumOf { it.second.toDouble() }
+        val averageSum = if (chartData.isNotEmpty()) totalSum / chartData.size else 0.0
+
+        tvTotalAmount.text = String.format(plLocale, "%.2f zł", totalSum)
+        tvAverageAmount.text = String.format(plLocale, "%.2f zł", averageSum)
 
         val rawMonths = last6Months.toList()
         chartView.setData(chartData, rawMonths)

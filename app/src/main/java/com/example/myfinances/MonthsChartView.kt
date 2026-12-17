@@ -8,10 +8,12 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
 import java.time.YearMonth
 
 class MonthsChartView @JvmOverloads constructor(
@@ -24,26 +26,29 @@ class MonthsChartView @JvmOverloads constructor(
     private var isBarChart = true
     private var yAxisMax = 100f
     private var animationProgress = 0f
+    private var lineElapsedMs = 0f
 
     private var onMonthClickListener: ((YearMonth) -> Unit)? = null
     private var animator: ValueAnimator? = null
 
-    // Pędzle
+    private val fastOutSlowIn = PathInterpolator(0.4f, 0.0f, 0.2f, 1.0f)
+
+    private val primaryColor = Color.parseColor("#008F7A")
+
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2196F3")
+        color = primaryColor
         strokeWidth = 12f
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
 
-    // Ujednolicony niebieski kolor dla wykresu z ostatnich 6 miesięcy
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2196F3")
+        color = primaryColor
         style = Paint.Style.FILL
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#2196F3")
+        color = primaryColor
         style = Paint.Style.FILL
     }
     private val dotInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -59,7 +64,7 @@ class MonthsChartView @JvmOverloads constructor(
         color = Color.BLACK
         textSize = 28f
         textAlign = Paint.Align.CENTER
-        // Drobniejszy tekst odpowiadający textSize="12sp" z layoutu XML
+        typeface = Typeface.DEFAULT_BOLD
     }
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.LTGRAY
@@ -68,16 +73,14 @@ class MonthsChartView @JvmOverloads constructor(
     }
 
     private val xAxisSpace = 100f
-    // Zwiększono margines lewy ze 80f na 130f, aby zapobiec ucinaniu większych kwot
     private val yAxisSpace = 130f
     private val topSpace = 80f
-    private val barWidth = 90f // Szerokość dopasowana do layoutu 44dp
+    private val barWidth = 90f
 
     fun setData(data: List<Pair<String, Float>>, raw: List<YearMonth>) {
         this.chartData = data
         this.rawMonths = raw
         val maxTotal = chartData.maxOfOrNull { it.second } ?: 0f
-        // Zmodyfikowana logika wyliczania zaokrągleń
         yAxisMax = when {
             maxTotal >= 1000f -> ((maxTotal / 500).toInt() + 1) * 500f
             maxTotal > 0f -> ((maxTotal / 100).toInt() + 1) * 100f
@@ -100,16 +103,38 @@ class MonthsChartView @JvmOverloads constructor(
     private fun startAnimation() {
         animator?.cancel()
         animationProgress = 0f
-        animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1200
-            startDelay = 100 // Opóźnienie startu analogiczne do wykresu z kategoriami
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                animationProgress = it.animatedValue as Float
-                invalidate()
+        lineElapsedMs = 0f
+
+        if (isBarChart) {
+            animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1200L
+                startDelay = 100L
+                interpolator = fastOutSlowIn
+                addUpdateListener {
+                    animationProgress = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
             }
-            start()
+        } else {
+            val lastIndex = chartData.lastIndex.coerceAtLeast(0)
+            val totalDuration = maxOf(1200L, 100L + (lastIndex * 200L) + 400L)
+
+            animator = ValueAnimator.ofFloat(0f, totalDuration.toFloat()).apply {
+                duration = totalDuration
+                interpolator = LinearInterpolator()
+                addUpdateListener {
+                    lineElapsedMs = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        animator?.cancel()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -127,7 +152,12 @@ class MonthsChartView @JvmOverloads constructor(
         val stepValue = yAxisMax / stepCount
         for (i in 0..stepCount) {
             val y = chartBottom - (drawingHeight * (i.toFloat() / stepCount))
-            canvas.drawText("${(stepValue * i).toInt()}", yAxisSpace - 20f, y + 10f, textPaint.apply { textAlign = Paint.Align.RIGHT })
+            canvas.drawText(
+                "${(stepValue * i).toInt()}",
+                yAxisSpace - 20f,
+                y + 10f,
+                textPaint.apply { textAlign = Paint.Align.RIGHT }
+            )
             canvas.drawLine(yAxisSpace, y, width, y, gridPaint)
         }
 
@@ -140,10 +170,15 @@ class MonthsChartView @JvmOverloads constructor(
         }
     }
 
-    private fun drawBarChart(canvas: Canvas, columnWidth: Float, chartBottom: Float, drawingHeight: Float, viewHeight: Float) {
+    private fun drawBarChart(
+        canvas: Canvas,
+        columnWidth: Float,
+        chartBottom: Float,
+        drawingHeight: Float,
+        viewHeight: Float
+    ) {
         textPaint.textAlign = Paint.Align.CENTER
 
-        // Gęstość pikseli potrzebna do wyliczenia rogu (odpowiada 6dp)
         val density = resources.displayMetrics.density
         val cornerRadius = 6f * density
 
@@ -152,17 +187,14 @@ class MonthsChartView @JvmOverloads constructor(
             val xCenter = yAxisSpace + (index * columnWidth) + (columnWidth / 2)
             val heightPercent = if (yAxisMax > 0) total / yAxisMax else 0f
 
-            // Wysokość min to 0.01f jak w spacer_top
             val targetHeight = drawingHeight * heightPercent.coerceAtLeast(0.01f)
             val currentHeight = targetHeight * animationProgress
 
             val topY = chartBottom - currentHeight
 
-            // Rysowanie zaokrąglonego prostokąta
             val rect = RectF(xCenter - (barWidth / 2), topY, xCenter + (barWidth / 2), chartBottom)
             canvas.drawRoundRect(rect, cornerRadius, cornerRadius, barPaint)
 
-            // Usunięcie zaokrąglenia z DOŁU słupka (nadrysowujemy zwykły prostokąt nad dolną częścią)
             if (currentHeight > cornerRadius) {
                 canvas.drawRect(
                     xCenter - (barWidth / 2),
@@ -173,21 +205,24 @@ class MonthsChartView @JvmOverloads constructor(
                 )
             }
 
-            // Animacja pojawiania się liczb (wznosząca się razem ze słupkiem + alpha)
             if (total > 0) {
                 valueTextPaint.color = Color.BLACK
-                // Przyciemnianie z postępem animacji
-                valueTextPaint.alpha = (255 * animationProgress).toInt()
-                // Wartość rysowana lekko nad górną krawędzią animowanego słupka
-                canvas.drawText("${total.toInt()} zł", xCenter, topY - 15f, valueTextPaint)
+                valueTextPaint.alpha = 255
+                canvas.drawText(total.toInt().toString(), xCenter, topY - 15f, valueTextPaint)
             }
 
-            // Etykiety miesięcy
             canvas.drawText(label, xCenter, viewHeight - 20f, textPaint)
         }
     }
 
-    private fun drawLineChart(canvas: Canvas, columnWidth: Float, chartBottom: Float, drawingHeight: Float, chartWidth: Float, viewHeight: Float) {
+    private fun drawLineChart(
+        canvas: Canvas,
+        columnWidth: Float,
+        chartBottom: Float,
+        drawingHeight: Float,
+        chartWidth: Float,
+        viewHeight: Float
+    ) {
         textPaint.textAlign = Paint.Align.CENTER
         val path = Path()
         val points = mutableListOf<Pair<Float, Float>>()
@@ -201,7 +236,10 @@ class MonthsChartView @JvmOverloads constructor(
             canvas.drawText(pair.first, xCenter, viewHeight - 20f, textPaint)
         }
 
-        val clipRight = yAxisSpace + (chartWidth * animationProgress)
+        val rawLineProgress = (lineElapsedMs / 1200f).coerceIn(0f, 1f)
+        val lineProgress = fastOutSlowIn.getInterpolation(rawLineProgress)
+
+        val clipRight = yAxisSpace + (chartWidth * lineProgress)
         canvas.save()
         canvas.clipRect(0, 0, clipRight.toInt(), viewHeight.toInt())
 
@@ -211,18 +249,31 @@ class MonthsChartView @JvmOverloads constructor(
         }
         canvas.drawPath(path, linePaint)
 
-        points.forEachIndexed { index, point ->
+        points.forEach { point ->
             canvas.drawCircle(point.first, point.second, 18f, dotPaint)
             canvas.drawCircle(point.first, point.second, 9f, dotInnerPaint)
-
-            val total = chartData[index].second
-            if (total > 0) {
-                valueTextPaint.color = Color.parseColor("#2196F3")
-                valueTextPaint.alpha = 255
-                canvas.drawText(total.toInt().toString(), point.first, point.second - 35f, valueTextPaint)
-            }
         }
         canvas.restore()
+
+        points.forEachIndexed { index, point ->
+            val total = chartData[index].second
+            if (total > 0) {
+                val labelDelay = 100f + (index * 200f)
+                val rawLabelProgress = ((lineElapsedMs - labelDelay) / 400f).coerceIn(0f, 1f)
+                val labelAlpha = fastOutSlowIn.getInterpolation(rawLabelProgress)
+
+                if (labelAlpha > 0f) {
+                    valueTextPaint.color = Color.BLACK
+                    valueTextPaint.alpha = (255 * labelAlpha).toInt()
+                    canvas.drawText(
+                        total.toInt().toString(),
+                        point.first,
+                        point.second - 35f,
+                        valueTextPaint
+                    )
+                }
+            }
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

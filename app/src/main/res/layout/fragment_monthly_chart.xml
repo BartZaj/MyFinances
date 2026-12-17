@@ -59,4 +59,51 @@
         android:layout_width="match_parent"
         android:layout_height="340dp" />
 
+    <!-- Podsumowanie pod wykresem -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="start"
+        android:layout_marginTop="28dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Suma wydatków z ostatnich miesięcy:"
+            android:textStyle="bold"
+            android:textSize="17sp"
+            android:textColor="#666666" />
+
+        <TextView
+            android:id="@+id/tvTotalAmount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0,00 zł"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="@android:color/black"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="24dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Średnia wydatków z ostatnich miesięcy:"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:textColor="#666666" />
+
+        <TextView
+            android:id="@+id/tvAverageAmount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0,00 zł"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="@android:color/black"
+            android:layout_marginTop="4dp" />
+
+    </LinearLayout>
+
 </LinearLayout>
