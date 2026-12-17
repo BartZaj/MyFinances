@@ -5,6 +5,12 @@
       <entry key="app">
         <State />
       </entry>
+      <entry key="app-compose">
+        <State />
+      </entry>
+      <entry key="app-xml">
+        <State />
+      </entry>
     </value>
   </component>
 </project>

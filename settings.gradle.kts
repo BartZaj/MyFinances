@@ -20,5 +20,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MyFinances"
-include(":app")
+include(":core", ":app-compose", ":app-xml")
  
