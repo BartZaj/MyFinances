@@ -7,7 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -116,9 +116,15 @@ fun ExpensesListScreen(
         }.sortedByDescending { it.date }
     }
 
-    // Czysty stan listy (od pozycji 0) ZAWSZE, gdy zmienią się wyszukiwanie lub filtry
-    val listState = remember(trimmedQuery, selectedCategory, startDate, endDate, minAmount, maxAmount) {
-        LazyListState()
+    // Zachowanie pozycji scrolla przy powrocie na kartę; reset na 0 tylko po zmianie wyszukiwania lub filtrów
+    val listState = rememberLazyListState()
+    var isFirstFilterPass by remember { mutableStateOf(true) }
+    LaunchedEffect(trimmedQuery, selectedCategory, startDate, endDate, minAmount, maxAmount) {
+        if (isFirstFilterPass) {
+            isFirstFilterPass = false
+        } else {
+            listState.scrollToItem(0)
+        }
     }
 
     LaunchedEffect(showFiltersSheet) {

@@ -12,7 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -191,10 +191,12 @@ fun ExpensesScreen(
                 val categories = remember { ExpenseCategory.values() }
                 val pagerState = rememberPagerState(pageCount = { categories.size })
 
+                val scrollState = remember { ScrollState(0) }
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scrollState)
                         .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

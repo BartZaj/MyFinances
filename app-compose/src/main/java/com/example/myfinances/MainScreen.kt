@@ -46,10 +46,11 @@ fun MainScreenHost() {
     val navigateToTab: (String) -> Unit = { route ->
         if (currentRoute != route) {
             navController.navigate(route) {
-                popUpTo(navController.graph.id) {
-                    inclusive = true
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
                 }
                 launchSingleTop = true
+                restoreState = true
             }
         }
     }
