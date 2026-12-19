@@ -2,20 +2,20 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:id="@+id/nav_chart"
-        android:icon="@android:drawable/ic_menu_sort_by_size"
-        android:title="Kategorie" />
+        android:icon="@drawable/baseline_pie_chart_24"
+        android:title="Główny" />
     <item
         android:id="@+id/nav_categories_launcher"
-        android:icon="@android:drawable/ic_menu_agenda"
-        android:title="6 Miesięcy" />
+        android:icon="@drawable/baseline_align_vertical_bottom_24"
+        android:title="Miesięcznie" />
     <!-- NOWA ZAKŁADKA -->
     <item
         android:id="@+id/nav_expenses_list"
-        android:icon="@android:drawable/ic_menu_recent_history"
+        android:icon="@drawable/baseline_format_list_bulleted_24"
         android:title="Lista" />
 
     <item
         android:id="@+id/nav_savings_goals"
-        android:icon="@android:drawable/ic_menu_myplaces"
+        android:icon="@drawable/baseline_flag_24"
         android:title="Cele" />
 </menu>

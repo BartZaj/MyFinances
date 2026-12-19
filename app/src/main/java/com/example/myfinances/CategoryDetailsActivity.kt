@@ -126,13 +126,20 @@ fun CategoryDetailsScreen(categoryName: String) {
         }
     }
 
+    // Zaokrąglone procenty na wykres (liczone raz przy zmianie listy)
+    val chartPercentages = remember(expensesList) {
+        calculatePercentages(expensesList.map { it.amount })
+    }
+
     if (isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
     } else {
         // Obliczamy sumę wcześniej, bo wyświetlamy ją na samej górze
-        val totalSum = expensesList.sumOf { it.amount.toDouble() }.toFloat()
+        val totalSumDouble = expensesList.sumOf { it.amount.toDouble() }
+        val totalSum = totalSumDouble.toFloat()
+
 
         Column(
             modifier = Modifier
@@ -227,8 +234,7 @@ fun CategoryDetailsScreen(categoryName: String) {
                             topLeft = Offset(padding, padding)
                         )
 
-                        val percentage =
-                            if (totalSum > 0) ((expense.amount / totalSum) * 100).toInt() else 0
+                        val percentage = chartPercentages[index]
 
                         if (percentage > 4) {
                             val middleAngle =
@@ -262,8 +268,8 @@ fun CategoryDetailsScreen(categoryName: String) {
                     .weight(1f) // zajmuje resztę dostępnego miejsca, co pozwala na przewijanie (jak w ScrollView)
             ) {
                 items(expensesList.withIndex().toList()) { (index, expense) ->
-                    val percentage =
-                        if (totalSum > 0) ((expense.amount / totalSum) * 100).toInt() else 0
+                    val exactPercentage =
+                        if (totalSumDouble > 0.0) (expense.amount.toDouble() / totalSumDouble) * 100.0 else 0.0
                     val itemColor = dynamicColors[index]
 
                     Row(
@@ -293,11 +299,19 @@ fun CategoryDetailsScreen(categoryName: String) {
                                 text = String.format("- %.2f zł", expense.amount),
                                 color = itemColor
                             )
-                            Text(text = "$percentage%", fontSize = 12.sp, color = Color.Gray)
+                            Text(text = String.format("%.1f%%", exactPercentage), fontSize = 12.sp, color = Color.Gray)
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun calculatePercentages(amounts: List<Float>): List<Int> {
+    if (amounts.isEmpty()) return emptyList()
+    val total = amounts.sumOf { it.toDouble() }
+    if (total <= 0.0) return List(amounts.size) { 0 }
+
+    return amounts.map { kotlin.math.round((it.toDouble() / total) * 100.0).toInt() }
 }

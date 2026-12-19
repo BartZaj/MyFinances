@@ -25,6 +25,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         app:menu="@menu/bottom_nav_menu"
+        app:backgroundTint="#EEECF0"
         app:itemRippleColor="@android:color/transparent"
         app:itemBackground="@android:color/transparent"
         app:labelVisibilityMode="labeled"

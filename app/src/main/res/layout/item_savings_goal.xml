@@ -7,7 +7,7 @@
     android:layout_marginVertical="6dp"
     android:background="@drawable/bg_expense_item"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="22dp">
 
     <!-- Górny wiersz: ikona kategorii + nazwa + przycisk usunięcia -->
     <LinearLayout
@@ -54,7 +54,7 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Odznaka Ukończono (widoczna po dodaniu jako wydatek) -->
+        <!-- Odznaka Ukończono -->
         <TextView
             android:id="@+id/tvCompletedBadge"
             android:layout_width="wrap_content"
@@ -111,36 +111,67 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:max="1000"
+        app:indicatorTrackGapSize="0dp"
         app:trackCornerRadius="8dp"
+        app:trackStopIndicatorSize="0dp"
         app:trackThickness="10dp" />
 
-    <!-- Dolne przyciski akcji (ukrywane po ukończeniu) -->
-    <LinearLayout
-        android:id="@+id/llActions"
-        android:layout_width="match_parent"
+    <!-- Data ukończenia -->
+    <TextView
+        android:id="@+id/tvCompletedDate"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="end"
-        android:orientation="horizontal">
+        android:layout_gravity="end"
+        android:layout_marginTop="8dp"
+        android:textColor="#2D6A4F"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAddAsExpense"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="wrap_content"
+        <!-- Dolne przyciski akcji (ukrywane po ukończeniu) -->
+        <LinearLayout
+            android:id="@+id/llActions"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="Dodaj jako wydatek"
-            android:textSize="13sp"
-            android:visibility="gone"
-            app:cornerRadius="12dp" />
+            android:layout_marginTop="12dp"
+            android:gravity="end|center_vertical"
+            android:orientation="horizontal">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAddFunds"
-            style="@style/Widget.Material3.Button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Dodaj"
-            android:textSize="13sp"
-            app:cornerRadius="12dp" />
-    </LinearLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAddAsExpense"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:text="Dodaj jako wydatek"
+                android:textSize="13sp"
+                android:visibility="gone"
+                app:cornerRadius="12dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSubtractFunds"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="48dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="Odejmij kwotę"
+                android:minWidth="0dp"
+                android:paddingHorizontal="0dp"
+                android:text="−"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                app:cornerRadius="12dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAddFunds"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="48dp"
+                android:layout_height="wrap_content"
+                android:contentDescription="Dodaj kwotę"
+                android:minWidth="0dp"
+                android:paddingHorizontal="0dp"
+                android:text="+"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                app:cornerRadius="12dp" />
+        </LinearLayout>
 </LinearLayout>

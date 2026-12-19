@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.MusicNote
@@ -40,6 +39,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.material.icons.filled.Error
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
@@ -57,12 +60,13 @@ import com.google.firebase.database.ValueEventListener
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpensesScreen(
     expensesList: List<Expense>,
-    isLoading: Boolean
+    isLoading: Boolean,
+    onShowHistoryClick: () -> Unit = {}
 ) {
     DisposableEffect(Unit) {
         Trace.beginSection("ComposeScreen_ExpensesChart")
@@ -108,12 +112,31 @@ fun ExpensesScreen(
 
     Scaffold(
         containerColor = Color.White,
+        topBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Text(
+                    text = "MyFinances",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontStyle = FontStyle.Italic,
+                    fontFamily = FontFamily.Serif,
+                    letterSpacing = 0.8.sp
+                )
+            }
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showAddDialog = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = "Dodaj") },
                 text = { Text("Dodaj wydatek") },
-                containerColor = MaterialTheme.colorScheme.primaryContainer
+                containerColor = MaterialTheme.colorScheme.primary
             )
         }
     ) { paddingValues ->
@@ -131,11 +154,25 @@ fun ExpensesScreen(
                     }
                 }
 
+                val currentMonthTotal = remember(currentMonthExpenses) {
+                    currentMonthExpenses.sumOf { it.amount.toDouble() }
+                }
+                val plLocale = remember { Locale("pl", "PL") }
+
                 val categoryTotals = remember(currentMonthExpenses) {
                     currentMonthExpenses.groupBy { it.category }
                         .mapValues { entry ->
                             entry.value.sumOf { it.amount.toDouble() }.toFloat()
                         }
+                }
+
+                val recentExpenses = remember(expensesList) {
+                    expensesList
+                        .sortedWith(
+                            compareByDescending<Expense> { it.date }
+                                .thenByDescending { it.id }
+                        )
+                        .take(3)
                 }
 
                 val maxTotal = categoryTotals.values.maxOrNull() ?: 0f
@@ -154,22 +191,44 @@ fun ExpensesScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = "Podsumowanie Wydatków",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 32.dp, top = 8.dp)
+                        modifier = Modifier.padding(bottom = 16.dp, top = 4.dp)
                     )
+
+                    // Suma wydatków z bieżącego miesiąca
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 32.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text(
+                            text = "Suma wydatków w tym miesiącu:",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Gray
+                        )
+                        Text(
+                            text = String.format(plLocale, "%.2f zł", currentMonthTotal),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
 
                     val xAxisLabelSpace = 40.dp
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(320.dp)
+                            .height(280.dp)
                     ) {
                         Column(
                             modifier = Modifier
@@ -242,14 +301,72 @@ fun ExpensesScreen(
                         }
                     }
 
-                    // ==========================================
-                    // MIEJSCE NA 3 OSTATNIE TRANSAKCJE (W PRZYSZŁOŚCI)
-                    // ==========================================
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // 3 ostatnie wydatki
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Ostatnie wydatki",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+
+                        TextButton(
+                            onClick = onShowHistoryClick,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                text = "Wyświetl historię",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    if (recentExpenses.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Brak zapisanych wydatków.",
+                                color = Color.Gray,
+                                fontSize = 14.sp
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            recentExpenses.forEach { expense ->
+                                ExpenseListItemCard(
+                                    expense = expense,
+                                    onClick = {
+                                        val intent = Intent(context, ExpenseDetailActivity::class.java).apply {
+                                            putExtra("EXTRA_ID", expense.id)
+                                        }
+                                        context.startActivity(intent)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(24.dp))
 
                     // Sekcja limitów kategorii
                     Text(
-                        text = "Limity kategorii (przesuń w bok)",
+                        text = "Limity kategorii",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,
@@ -351,6 +468,10 @@ fun AddExpenseDialog(
     var name by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
 
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var amountError by remember { mutableStateOf<String?>(null) }
+    var dateError by remember { mutableStateOf<String?>(null) }
+
     var categoryExpanded by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf(ExpenseCategory.FOOD) }
 
@@ -368,7 +489,13 @@ fun AddExpenseDialog(
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
-                        selectedDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+                        val pickedDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+                        selectedDate = pickedDate
+                        dateError = if (pickedDate.isAfter(LocalDate.now())) {
+                            "Nie można wybrać daty z przyszłości"
+                        } else {
+                            null
+                        }
                     }
                     showDatePicker = false
                 }) {
@@ -395,9 +522,23 @@ fun AddExpenseDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = {
+                        name = it
+                        if (nameError != null && it.isNotBlank()) nameError = null
+                    },
                     label = { Text("Nazwa wydatku") },
                     singleLine = true,
+                    isError = nameError != null,
+                    supportingText = nameError?.let { { Text(it) } },
+                    trailingIcon = {
+                        if (nameError != null) {
+                            Icon(
+                                imageVector = Icons.Filled.Error,
+                                contentDescription = "Błąd",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -406,11 +547,23 @@ fun AddExpenseDialog(
                     onValueChange = { newValue ->
                         if (newValue.isEmpty() || newValue.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
                             amountText = newValue
+                            if (amountError != null) amountError = null
                         }
                     },
                     label = { Text("Kwota") },
                     singleLine = true,
+                    isError = amountError != null,
+                    supportingText = amountError?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    trailingIcon = {
+                        if (amountError != null) {
+                            Icon(
+                                imageVector = Icons.Filled.Error,
+                                contentDescription = "Błąd",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -422,17 +575,30 @@ fun AddExpenseDialog(
                             indication = null
                         ) { showDatePicker = true }
                 ) {
+                    val isDateError = dateError != null
                     OutlinedTextField(
                         value = selectedDate.toString(),
                         onValueChange = {},
                         readOnly = true,
                         enabled = false,
+                        isError = isDateError,
+                        supportingText = dateError?.let { { Text(it) } },
                         label = { Text("Data") },
+                        trailingIcon = {
+                            if (isDateError) {
+                                Icon(
+                                    imageVector = Icons.Filled.Error,
+                                    contentDescription = "Błąd"
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                            disabledBorderColor = MaterialTheme.colorScheme.outline,
-                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            disabledBorderColor = if (isDateError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+                            disabledLabelColor = if (isDateError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            disabledSupportingTextColor = MaterialTheme.colorScheme.error,
+                            disabledTrailingIconColor = MaterialTheme.colorScheme.error
                         )
                     )
                 }
@@ -472,9 +638,22 @@ fun AddExpenseDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val finalAmount = amountText.toFloatOrNull() ?: 0f
-                    if (name.isNotBlank() && finalAmount > 0) {
-                        onAdd(name, finalAmount, selectedDate, selectedCategory)
+                    val finalAmount = amountText.toFloatOrNull()
+
+                    nameError = if (name.isBlank()) "Pole wymagane" else null
+                    amountError = when {
+                        amountText.isBlank() -> "Pole wymagane"
+                        finalAmount == null || finalAmount <= 0f -> "Kwota musi być większa od 0"
+                        else -> null
+                    }
+                    dateError = if (selectedDate.isAfter(LocalDate.now())) {
+                        "Nie można wybrać daty z przyszłości"
+                    } else {
+                        null
+                    }
+
+                    if (nameError == null && amountError == null && dateError == null && finalAmount != null) {
+                        onAdd(name.trim(), finalAmount, selectedDate, selectedCategory)
                     }
                 }
             ) {
@@ -643,14 +822,91 @@ fun CategoryLimitCard(
                     modifier = Modifier.size(100.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier = Modifier.size(96.dp),
-                        color = indicatorColor,
-                        strokeWidth = 10.dp,
-                        trackColor = Color(0xFFB0B0B0),
-                        strokeCap = StrokeCap.Round
-                    )
+                    Canvas(modifier = Modifier.size(96.dp)) {
+                        val strokeWidthPx = 10.dp.toPx()
+                        val halfStroke = strokeWidthPx / 2f
+                        val diameter = size.minDimension - strokeWidthPx
+                        val radius = diameter / 2f
+                        val topLeft = Offset(halfStroke, halfStroke)
+                        val arcSize = Size(diameter, diameter)
+
+                        val trackColor = Color(0xFFB0B0B0)
+                        val gapPx = 4.dp.toPx()      // docelowa szerokość wcięcia
+                        val minGapPx = 2.dp.toPx()   // minimalne wcięcie przy bardzo wysokich %
+
+                        when {
+                            animatedProgress <= 0f -> {
+                                drawArc(
+                                    color = trackColor,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidthPx)
+                                )
+                            }
+
+                            animatedProgress >= 1f -> {
+                                drawArc(
+                                    color = indicatorColor,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidthPx)
+                                )
+                            }
+
+                            else -> {
+                                val radToDeg = 180f / Math.PI.toFloat()
+                                val capAngle = (halfStroke / radius) * radToDeg
+                                val gapAngle = (gapPx / radius) * radToDeg
+                                val minGapAngle = (minGapPx / radius) * radToDeg
+
+                                val rawSweep = animatedProgress * 360f
+                                // Zostawiamy min. przerwę przed 100%, żeby np. 99% nie domknęło koła
+                                val visualSweep = rawSweep.coerceAtMost(360f - minGapAngle)
+
+                                val indicatorStart = -90f + capAngle
+                                val indicatorSweep = (visualSweep - 2f * capAngle).coerceAtLeast(0.1f)
+                                val actualIndicatorVisualSweep = indicatorSweep + 2f * capAngle
+
+                                val remainingVisual = 360f - actualIndicatorVisualSweep
+
+                                // Szare tło rysujemy tylko wtedy, gdy fizycznie zmieści się z dwoma wcięciami
+                                if (remainingVisual > 2f * capAngle + 2f * minGapAngle) {
+                                    val effectiveGap = ((remainingVisual - 2f * capAngle) / 2f)
+                                        .coerceAtMost(gapAngle)
+                                    val trackStart = indicatorStart + indicatorSweep + 2f * capAngle + effectiveGap
+                                    val trackSweep = (remainingVisual - 2f * effectiveGap - 2f * capAngle)
+                                        .coerceAtLeast(0.1f)
+
+                                    drawArc(
+                                        color = trackColor,
+                                        startAngle = trackStart,
+                                        sweepAngle = trackSweep,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                                    )
+                                }
+
+                                drawArc(
+                                    color = indicatorColor,
+                                    startAngle = indicatorStart,
+                                    sweepAngle = indicatorSweep,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                                )
+                            }
+                        }
+                    }
+
                     Text(
                         text = if (hasLimit) "$rawPercent%" else "—",
                         fontSize = 18.sp,

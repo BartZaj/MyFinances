@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -32,10 +33,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.zIndex
+import java.util.Locale
+
+private val ChartPrimaryColor = Color(0xFF008F7A)
 
 @Composable
 fun MonthlyChartScreen(expensesList: List<Expense>, isLoading: Boolean) {
@@ -45,13 +48,14 @@ fun MonthlyChartScreen(expensesList: List<Expense>, isLoading: Boolean) {
     }
 
     val context = LocalContext.current
-    // Stan przechowujący informację o tym, który wykres jest wybrany
     var isBarChart by remember { mutableStateOf(true) }
-    // DODANA LINIA:
     val toggleInteractionSource = remember { MutableInteractionSource() }
+    val plLocale = remember { Locale.forLanguageTag("pl-PL") }
 
     Scaffold { paddingValues ->
-        Box(modifier = Modifier.padding(paddingValues)) {
+        Box(modifier = Modifier
+            .padding(paddingValues)
+            .background(Color.White)) {
             if (isLoading) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Color(0xFF74C69D))
@@ -69,8 +73,14 @@ fun MonthlyChartScreen(expensesList: List<Expense>, isLoading: Boolean) {
                     }
                 }
 
+                val totalSum = remember(monthlyTotals) {
+                    monthlyTotals.values.sumOf { it.toDouble() }
+                }
+                val averageSum = remember(totalSum, last6Months) {
+                    if (last6Months.isNotEmpty()) totalSum / last6Months.size else 0.0
+                }
+
                 val maxTotal = monthlyTotals.values.maxOrNull() ?: 0f
-                // ZMODYFIKOWANA LOGIKA ZAOKRĄGLANIA (TA SAMA CO W XML)
                 val yAxisMax = when {
                     maxTotal >= 1000f -> ((maxTotal / 500).toInt() + 1) * 500f
                     maxTotal > 0f -> ((maxTotal / 100).toInt() + 1) * 100f
@@ -96,10 +106,14 @@ fun MonthlyChartScreen(expensesList: List<Expense>, isLoading: Boolean) {
                     )
 
                     // Przełącznik (Toggle) Wykresu
+                    val toggleSelectedColor = Color(0xFF006B5C)
+                    val toggleBackgroundColor = Color(0xFFE0E0E0)
+                    val toggleInactiveTextColor = Color(0xFF555555)
+
                     Row(
                         modifier = Modifier
                             .padding(bottom = 32.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                            .background(toggleBackgroundColor, CircleShape)
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
@@ -107,18 +121,18 @@ fun MonthlyChartScreen(expensesList: List<Expense>, isLoading: Boolean) {
                         Box(
                             modifier = Modifier
                                 .background(
-                                    if (isBarChart) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    if (isBarChart) toggleSelectedColor else Color.Transparent,
                                     CircleShape
                                 )
                                 .clickable(
                                     interactionSource = toggleInteractionSource,
-                                    indication = null // TUTAJ CAŁKOWICIE WYŁĄCZAMY EFEKT KLIKNIĘCIA
+                                    indication = null
                                 ) { isBarChart = true }
                                 .padding(horizontal = 24.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 text = "Kolumnowy",
-                                color = if (isBarChart) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isBarChart) Color.White else toggleInactiveTextColor,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
                             )
@@ -127,18 +141,18 @@ fun MonthlyChartScreen(expensesList: List<Expense>, isLoading: Boolean) {
                         Box(
                             modifier = Modifier
                                 .background(
-                                    if (!isBarChart) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    if (!isBarChart) toggleSelectedColor else Color.Transparent,
                                     CircleShape
                                 )
                                 .clickable(
                                     interactionSource = toggleInteractionSource,
-                                    indication = null // TUTAJ CAŁKOWICIE WYŁĄCZAMY EFEKT KLIKNIĘCIA
+                                    indication = null
                                 ) { isBarChart = false }
                                 .padding(horizontal = 24.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 text = "Liniowy",
-                                color = if (!isBarChart) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (!isBarChart) Color.White else toggleInactiveTextColor,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
                             )
@@ -192,11 +206,8 @@ fun MonthlyChartScreen(expensesList: List<Expense>, isLoading: Boolean) {
                                 }
                             }
 
-                            // Używamy "key", aby zmiana trybu wykresu resetowała animację od nowa
                             key(isBarChart) {
                                 Box(modifier = Modifier.fillMaxSize()) {
-
-                                    // Rysowanie wykresu liniowego pod spodem
                                     if (!isBarChart) {
                                         LineChartPath(
                                             totals = last6Months.map { monthlyTotals[it] ?: 0f },
@@ -205,13 +216,12 @@ fun MonthlyChartScreen(expensesList: List<Expense>, isLoading: Boolean) {
                                         )
                                     }
 
-                                    // Etykiety, obszary klikalne i wartości (oraz słupki jeśli wybrano)
                                     Row(
                                         modifier = Modifier.fillMaxSize(),
                                         horizontalArrangement = Arrangement.SpaceEvenly,
                                         verticalAlignment = Alignment.Bottom
                                     ) {
-                                        last6Months.forEachIndexed{ index, month ->
+                                        last6Months.forEachIndexed { index, month ->
                                             val totalForMonth = monthlyTotals[month] ?: 0f
                                             val heightPercentage = if (yAxisMax > 0) totalForMonth / yAxisMax else 0f
 
@@ -221,20 +231,59 @@ fun MonthlyChartScreen(expensesList: List<Expense>, isLoading: Boolean) {
                                                 total = totalForMonth,
                                                 heightPercentage = heightPercentage,
                                                 xAxisLabelSpace = xAxisLabelSpace,
-                                                index = index, // Przekazujemy indeks do synchronizacji animacji
+                                                index = index,
                                                 onClick = {
                                                     val intent = Intent(context, ExpandableCategoriesActivity::class.java).apply {
                                                         putExtra("SELECTED_MONTH", month.toString())
                                                     }
                                                     context.startActivity(intent)
                                                 },
-                                                modifier = Modifier.weight(1f) // Usunięto stąd clickable (przeniesiony do środka)
+                                                modifier = Modifier.weight(1f)
                                             )
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+
+                    // Podsumowanie pod wykresem
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 18.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text(
+                            text = "Suma wydatków z ostatnich miesięcy:",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Gray
+                        )
+                        Text(
+                            text = String.format(plLocale, "%.2f zł", totalSum),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Średnia wydatków z ostatnich miesięcy:",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Gray
+                        )
+                        Text(
+                            text = String.format(plLocale, "%.2f zł", averageSum),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
                 }
             }
@@ -250,7 +299,6 @@ fun LineChartPath(
 ) {
     var startAnimation by remember { mutableStateOf(false) }
 
-    // Animacja przejścia od 0 (lewa strona) do 1 (prawa strona)
     val animatedProgress by animateFloatAsState(
         targetValue = if (startAnimation) 1f else 0f,
         animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
@@ -259,8 +307,6 @@ fun LineChartPath(
 
     LaunchedEffect(Unit) { startAnimation = true }
 
-    val lineColor = Color(0xFF2196F3)
-
     Canvas(
         modifier = Modifier
             .fillMaxSize()
@@ -268,7 +314,6 @@ fun LineChartPath(
     ) {
         val columnWidth = size.width / totals.size
 
-        // Obliczanie współrzędnych punktów
         val points = totals.mapIndexed { index, total ->
             val heightPercent = if (yAxisMax > 0) total / yAxisMax else 0f
             val x = (index * columnWidth) + (columnWidth / 2)
@@ -276,8 +321,14 @@ fun LineChartPath(
             Offset(x, y)
         }
 
-        // Przycięcie obszaru rysowania wymusza efekt "odkrywania" od lewej do prawej
-        clipRect(right = size.width * animatedProgress) {
+        val dotRadius = 6.dp.toPx()
+        val verticalMargin = dotRadius + 4.dp.toPx()
+
+        clipRect(
+            top = -verticalMargin,
+            right = size.width * animatedProgress,
+            bottom = size.height + verticalMargin
+        ) {
             val path = Path().apply {
                 points.forEachIndexed { index, point ->
                     if (index == 0) moveTo(point.x, point.y)
@@ -285,16 +336,14 @@ fun LineChartPath(
                 }
             }
 
-            // Rysowanie samej linii
             drawPath(
                 path = path,
-                color = lineColor,
+                color = ChartPrimaryColor,
                 style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
 
-            // Rysowanie punktów na łączeniach (kropki)
             points.forEach { point ->
-                drawCircle(color = lineColor, radius = 6.dp.toPx(), center = point)
+                drawCircle(color = ChartPrimaryColor, radius = dotRadius, center = point)
                 drawCircle(color = Color.White, radius = 3.dp.toPx(), center = point)
             }
         }
@@ -314,13 +363,10 @@ fun MonthlyChartItem(
 ) {
     var startAnimation by remember { mutableStateOf(false) }
 
-    // Ujednolicony progres od 0.0 do 1.0
     val itemProgress by animateFloatAsState(
         targetValue = if (startAnimation) 1f else 0f,
         animationSpec = tween(
             durationMillis = if (isBarChart) 1200 else 400,
-            // Magia matematyki: opóźniamy start liczb wykresu liniowego tak, aby pojawiały się idealnie
-            // w momencie najechania na nie rysującej się animowanej linii (ktora ma równe 1200ms dla całości).
             delayMillis = if (isBarChart) 100 else 100 + (index * 200),
             easing = FastOutSlowInEasing
         ),
@@ -329,15 +375,12 @@ fun MonthlyChartItem(
 
     LaunchedEffect(Unit) { startAnimation = true }
 
-    val primaryColor = Color(0xFF2196F3)
-
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Bottom,
         modifier = modifier
             .fillMaxHeight()
             .then(
-                // Dla wykresu kolumnowego klikalna jest cała wysokość kolumny
                 if (isBarChart) Modifier.clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -351,21 +394,18 @@ fun MonthlyChartItem(
                 .fillMaxWidth(),
             contentAlignment = Alignment.BottomCenter
         ) {
-
-            // 1. Rysowanie słupka
             if (isBarChart) {
                 Spacer(
                     modifier = Modifier
                         .width(36.dp)
                         .fillMaxHeight()
                         .drawBehind {
-                            // Używamy itemProgress jako ułamka do osiągnięcia pełnego heightPercentage
                             val barHeightPx = (size.height * heightPercentage * itemProgress).coerceAtLeast(0.01f)
                             val topY = size.height - barHeightPx
                             val cornerPx = 6.dp.toPx()
 
                             drawRoundRect(
-                                color = primaryColor,
+                                color = ChartPrimaryColor,
                                 topLeft = Offset(0f, topY),
                                 size = Size(size.width, barHeightPx),
                                 cornerRadius = CornerRadius(cornerPx, cornerPx)
@@ -373,7 +413,7 @@ fun MonthlyChartItem(
 
                             if (barHeightPx > cornerPx) {
                                 drawRect(
-                                    color = primaryColor,
+                                    color = ChartPrimaryColor,
                                     topLeft = Offset(0f, topY + barHeightPx - cornerPx),
                                     size = Size(size.width, cornerPx)
                                 )
@@ -382,7 +422,6 @@ fun MonthlyChartItem(
                 )
             }
 
-            // 2. Obszar klikalny TYLKO dla kropki na wykresie liniowym
             if (!isBarChart) {
                 Box(
                     modifier = Modifier
@@ -395,34 +434,31 @@ fun MonthlyChartItem(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp) // Wygodny obszar dla palca (zgodny z wytycznymi Accessibility)
-                            .offset(y = 24.dp) // Przesuwamy w dół o połowę, aby środek kwadratu był dokładnie na kropce
+                            .size(48.dp)
+                            .offset(y = 24.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = null, // Brak brzydkiego kwadratowego cienia
+                                indication = null,
                                 onClick = onClick
                             )
                     )
                 }
             }
 
-            // 3. Tekst (Wartości liczbowe)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(1f) // Wymusza rysowanie tekstu zawsze na samym wierzchu
+                    .zIndex(1f)
                     .graphicsLayer {
                         val finalHeightPx = size.height * heightPercentage
 
                         if (isBarChart) {
-                            // Liczby podążają do góry z rosnącym słupkiem
                             val currentHeightPx = finalHeightPx * itemProgress
                             translationY = -currentHeightPx - 8.dp.toPx()
                             alpha = 1f
                         } else {
-                            // Liczby pojawiają się statycznie, od razu w odpowiednim miejscu
                             translationY = -finalHeightPx - 16.dp.toPx()
-                            alpha = itemProgress // Przezroczystość płynnie od 0 do 1
+                            alpha = itemProgress
                         }
                     },
                 contentAlignment = Alignment.BottomCenter
@@ -437,7 +473,6 @@ fun MonthlyChartItem(
             }
         }
 
-        // Etykieta miesiąca na dole
         Box(
             modifier = Modifier
                 .height(xAxisLabelSpace)

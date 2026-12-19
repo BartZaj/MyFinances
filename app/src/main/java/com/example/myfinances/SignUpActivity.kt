@@ -47,7 +47,7 @@ class SignUpActivity : AppCompatActivity() {
                                                 user?.let {
                                                         val uid = user.uid // Get the UID of the newly registered user
                                                         firebaseRef.child(uid).setValue("a") // Set the data under UID branch
-                                                        val intent = Intent(this, MainActivity::class.java)
+                                                        val intent = Intent(this, MainXmlActivity::class.java)
                                                         startActivity(intent)
                                                 }
                                         } else {

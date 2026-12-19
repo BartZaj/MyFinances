@@ -578,7 +578,7 @@ fun ExpenseListItemCard(
                 indication = null,
                 onClick = onClick
             )
-            .padding(16.dp),
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -610,7 +610,6 @@ fun ExpenseListItemCard(
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = expense.date.format(expenseDateFormatter),
                     color = Color.Gray,

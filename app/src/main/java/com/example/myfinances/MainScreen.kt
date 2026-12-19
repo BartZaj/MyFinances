@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -41,6 +42,16 @@ fun MainScreenHost() {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    val navigateToTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     // Stany dla wydatków
     var expensesList by remember { mutableStateOf<List<Expense>>(emptyList()) }
@@ -109,6 +120,7 @@ fun MainScreenHost() {
                             val currentAmount = child.child("currentAmount").getValue(Double::class.java)?.toFloat() ?: 0f
                             val categoryStr = child.child("category").getValue(String::class.java) ?: ExpenseCategory.FOOD.name
                             val isCompleted = child.child("completed").getValue(Boolean::class.java) ?: false
+                            val completedDate = child.child("completedDate").getValue(String::class.java)
 
                             val category = try {
                                 ExpenseCategory.valueOf(categoryStr)
@@ -123,7 +135,8 @@ fun MainScreenHost() {
                                     targetAmount = targetAmount,
                                     currentAmount = currentAmount,
                                     category = category,
-                                    isCompleted = isCompleted
+                                    isCompleted = isCompleted,
+                                    completedDate = completedDate
                                 )
                             )
                         } catch (e: Exception) {
@@ -151,7 +164,9 @@ fun MainScreenHost() {
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = Color(0xFFEEECF0)
+            ) {
                 val items = listOf(
                     Screen.Chart,
                     Screen.Categories,
@@ -164,15 +179,7 @@ fun MainScreenHost() {
                             icon = { Icon(screen.icon, contentDescription = screen.title) },
                             label = { Text(screen.title) },
                             selected = currentRoute == screen.route,
-                            onClick = {
-                                navController.navigate(screen.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                            onClick = { navigateToTab(screen.route) }
                         )
                     }
                 }
@@ -197,7 +204,11 @@ fun MainScreenHost() {
             }
         ) {
             composable(Screen.Chart.route) {
-                ExpensesScreen(expensesList = expensesList, isLoading = isLoading)
+                ExpensesScreen(
+                    expensesList = expensesList,
+                    isLoading = isLoading,
+                    onShowHistoryClick = { navigateToTab(Screen.ExpensesList.route) }
+                )
             }
             composable(Screen.Categories.route) {
                 MonthlyChartScreen(expensesList = expensesList, isLoading = isLoading)
